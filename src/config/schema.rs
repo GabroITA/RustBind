@@ -235,7 +235,7 @@ impl Config {
         }
         let group_matched = active_groups
             .iter()
-            .any(|g| self.group_filter(g).map_or(true, |wf| wf.matches(fg)));
+            .any(|g| self.group_filter(g).is_none_or(|wf| wf.matches(fg)));
         group_matched && rule.matches_foreground(fg)
     }
 

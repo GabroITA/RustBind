@@ -115,7 +115,7 @@ Daemon optional flag:
 | Active config marker | `%APPDATA%\RustBind\.active_config` |
 | UI theme & language preferences | `%APPDATA%\RustBind\preferences.toml` |
 | Logs | `%LOCALAPPDATA%\RustBind\logs\rustbind.log` |
-| Runtime diagnostics | `%LOCALAPPDATA%\RustBind\runtime_diagnostics.json` |
+| Runtime diagnostics | `%LOCALAPPDATA%\RustBind\daemon_runtime.txt` |
 | Update check cache | `%LOCALAPPDATA%\RustBind\update_cache.toml` |
 
 ---

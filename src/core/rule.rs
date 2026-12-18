@@ -174,9 +174,7 @@ impl Rule {
 
     /// Verifica se la regola può essere attivata con la finestra in primo piano specificata.
     pub fn matches_foreground(&self, fg: &ForegroundWindow) -> bool {
-        self.window_filter
-            .as_ref()
-            .map_or(true, |wf| wf.matches(fg))
+        self.window_filter.as_ref().is_none_or(|wf| wf.matches(fg))
     }
 
     /// Restituisce tutti i nomi dei gruppi a cui appartiene la regola (normalizzati e senza duplicati).
