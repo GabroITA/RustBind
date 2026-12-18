@@ -45,7 +45,8 @@ RustBind separates always-on background execution from configuration into two co
 
 - **Keyboard & Mouse Automation (`schema_version = 1`)**:
   - Hotkey triggers via `RegisterHotKey` with additive pass-through modifier support.
-  - Action sequences supporting `KeyClick`, `KeyChord` (ordered modifier press + key + reverse release), `KeyDown`, `KeyUp`, Unicode `SendText` (UTF-16 surrogate aware, with optional slow character-by-character typing), deterministic `Delay`, and mouse actions (`MouseClick`, `MouseDown`, `MouseUp`, `MouseScroll`, relative `MouseMove`).
+  - Action sequences supporting `KeyClick`, `KeyChord` (ordered modifier press + key + reverse release), `KeyDown`, `KeyUp`, Unicode `SendText` (UTF-16 surrogate aware, with optional slow character-by-character typing), deterministic `Delay`, and mouse actions (`MouseClick`, `MouseDown`, `MouseUp`, `MouseScroll`, relative `MouseMove`, composed `MouseDrag`).
+  - First-run template wizard (blank / Coding / Gaming), unsaved-change summary, periodic recovery draft, configuration snapshots with restore, built-in guide, and a "Why isn't it running?" panel in Security.
   - UI dry-run button on each rule: validates the rule and reports actions, generated events, explicit delay and safety-budget result without sending any input.
   - Per-rule modifier-release option (`wait_for_modifier_release`) defaulting to macOS-style remapper behavior.
 - **Rules, Multi-Group Assignment & Process Context**:

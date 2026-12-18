@@ -994,6 +994,80 @@ impl Language {
         }
     }
 
+    pub fn fmt_diff_summary(
+        self,
+        added: usize,
+        modified: usize,
+        removed: usize,
+        groups_changed: bool,
+        settings_changed: bool,
+    ) -> String {
+        let yes = |b: bool| match self {
+            Self::English => {
+                if b {
+                    "changed"
+                } else {
+                    "unchanged"
+                }
+            }
+            Self::Italian => {
+                if b {
+                    "modificati"
+                } else {
+                    "invariati"
+                }
+            }
+            Self::French => {
+                if b {
+                    "modifiés"
+                } else {
+                    "inchangés"
+                }
+            }
+            Self::German => {
+                if b {
+                    "geändert"
+                } else {
+                    "unverändert"
+                }
+            }
+            Self::Spanish => {
+                if b {
+                    "cambiados"
+                } else {
+                    "sin cambios"
+                }
+            }
+        };
+        match self {
+            Self::English => format!(
+                "Rules: +{added} added, ~{modified} modified, -{removed} removed\nGroups: {}\nSettings: {}",
+                yes(groups_changed),
+                yes(settings_changed)
+            ),
+            Self::Italian => format!(
+                "Regole: +{added} aggiunte, ~{modified} modificate, -{removed} rimosse\nGruppi: {}\nImpostazioni: {}",
+                yes(groups_changed),
+                yes(settings_changed)
+            ),
+            Self::French => format!(
+                "Règles : +{added} ajoutées, ~{modified} modifiées, -{removed} supprimées\nGroupes : {}\nParamètres : {}",
+                yes(groups_changed),
+                yes(settings_changed)
+            ),
+            Self::German => format!(
+                "Regeln: +{added} hinzugefügt, ~{modified} geändert, -{removed} entfernt\nGruppen: {}\nEinstellungen: {}",
+                yes(groups_changed),
+                yes(settings_changed)
+            ),
+            Self::Spanish => format!(
+                "Reglas: +{added} añadidas, ~{modified} modificadas, -{removed} eliminadas\nGrupos: {}\nAjustes: {}",
+                yes(groups_changed),
+                yes(settings_changed)
+            ),
+        }
+    }
+
     pub fn fmt_group_inherited_context(self, summary: &str) -> String {
         match self {
             Self::English => format!("Inherited from active groups: {summary}"),
@@ -1119,6 +1193,15 @@ impl Language {
             }
             InputAction::MouseMove { dx, dy } => {
                 format!("{}. MouseMove: dx={}, dy={}", idx + 1, dx, dy)
+            }
+            InputAction::MouseDrag { button, dx, dy } => {
+                format!(
+                    "{}. MouseDrag {}: dx={}, dy={}",
+                    idx + 1,
+                    button.as_str(),
+                    dx,
+                    dy
+                )
             }
         }
     }
@@ -1274,6 +1357,37 @@ pub struct UiStrings {
     pub label_auto_suspend: &'static str,
     pub checkbox_auto_suspend_lock: &'static str,
     pub checkbox_auto_suspend_idle: &'static str,
+    pub modal_recovery_title: &'static str,
+    pub modal_recovery_body: &'static str,
+    pub btn_restore_draft: &'static str,
+    pub btn_discard_draft: &'static str,
+    pub toast_draft_restored: &'static str,
+    pub toast_recovery_discarded: &'static str,
+    pub modal_diff_title: &'static str,
+    pub btn_close_diff: &'static str,
+    pub section_why_not_running: &'static str,
+    pub why_ready: &'static str,
+    pub why_disabled: &'static str,
+    pub why_no_group: &'static str,
+    pub why_inactive_group: &'static str,
+    pub why_conflict: &'static str,
+    pub why_empty_context: &'static str,
+    pub why_no_rules: &'static str,
+    pub section_snapshots: &'static str,
+    pub btn_create_snapshot: &'static str,
+    pub btn_restore_snapshot: &'static str,
+    pub toast_snapshot_created: &'static str,
+    pub toast_snapshot_restored: &'static str,
+    pub snapshots_empty: &'static str,
+    pub btn_guide: &'static str,
+    pub btn_diff: &'static str,
+    pub guide_title: &'static str,
+    pub guide_body: &'static str,
+    pub modal_wizard_title: &'static str,
+    pub modal_wizard_body: &'static str,
+    pub btn_template_empty: &'static str,
+    pub btn_template_coding: &'static str,
+    pub btn_template_gaming: &'static str,
     pub label_context: &'static str,
     pub context_mode_global: &'static str,
     pub rule_context_inherit: &'static str,
@@ -1544,6 +1658,37 @@ const EN: UiStrings = UiStrings {
     label_auto_suspend: "Automatic suspend",
     checkbox_auto_suspend_lock: "Suspend when Windows session locks",
     checkbox_auto_suspend_idle: "Suspend after inactivity (seconds)",
+    modal_recovery_title: "Recover unsaved draft",
+    modal_recovery_body: "A valid recovery draft was found. Restore it into the editor?",
+    btn_restore_draft: "Restore draft",
+    btn_discard_draft: "Discard draft",
+    toast_draft_restored: "Recovery draft restored into the editor",
+    toast_recovery_discarded: "Recovery draft discarded",
+    modal_diff_title: "Unsaved changes summary",
+    btn_close_diff: "Close",
+    section_why_not_running: "Why isn't it running?",
+    why_ready: "Ready to run in active groups",
+    why_disabled: "Rule disabled",
+    why_no_group: "Rule has no group",
+    why_inactive_group: "Rule group is not active",
+    why_conflict: "Trigger conflict detected",
+    why_empty_context: "Context filters cannot match together",
+    why_no_rules: "No rules configured",
+    section_snapshots: "Configuration snapshots",
+    btn_create_snapshot: "Create snapshot",
+    btn_restore_snapshot: "Restore",
+    toast_snapshot_created: "Configuration snapshot created",
+    toast_snapshot_restored: "Snapshot restored, saved and reloaded",
+    snapshots_empty: "No snapshots yet",
+    btn_guide: "Guide",
+    btn_diff: "Changes",
+    guide_title: "RustBind Guide",
+    guide_body: "Create rules, capture a trigger and actions, then Save to reload the daemon. Kill-switch cancels any sequence immediately. Use safety budgets, compatibility mode, global process exclusions, auto-suspend and Dry run for safe configuration. Snapshots and recovery drafts protect unsaved work.",
+    modal_wizard_title: "First-run setup",
+    modal_wizard_body: "Choose a starting template. You can edit or delete everything later.",
+    btn_template_empty: "Start blank",
+    btn_template_coding: "Coding template",
+    btn_template_gaming: "Gaming template",
 
     label_context: "Context:",
     context_mode_global: "Everywhere (global)",
@@ -1808,6 +1953,37 @@ const IT: UiStrings = UiStrings {
     label_auto_suspend: "Sospensione automatica",
     checkbox_auto_suspend_lock: "Sospendi quando la sessione Windows viene bloccata",
     checkbox_auto_suspend_idle: "Sospendi dopo inattività (secondi)",
+    modal_recovery_title: "Recupera bozza non salvata",
+    modal_recovery_body: "Trovata una bozza di recupero valida. Ripristinarla nell'editor?",
+    btn_restore_draft: "Ripristina bozza",
+    btn_discard_draft: "Elimina bozza",
+    toast_draft_restored: "Bozza di recupero ripristinata nell'editor",
+    toast_recovery_discarded: "Bozza di recupero eliminata",
+    modal_diff_title: "Riepilogo modifiche non salvate",
+    btn_close_diff: "Chiudi",
+    section_why_not_running: "Perché non parte?",
+    why_ready: "Pronta a partire nei gruppi attivi",
+    why_disabled: "Regola disabilitata",
+    why_no_group: "Regola senza gruppo",
+    why_inactive_group: "Gruppo della regola non attivo",
+    why_conflict: "Conflitto trigger rilevato",
+    why_empty_context: "I filtri contestuali non possono coincidere",
+    why_no_rules: "Nessuna regola configurata",
+    section_snapshots: "Snapshot configurazione",
+    btn_create_snapshot: "Crea snapshot",
+    btn_restore_snapshot: "Ripristina",
+    toast_snapshot_created: "Snapshot configurazione creato",
+    toast_snapshot_restored: "Snapshot ripristinato, salvato e ricaricato",
+    snapshots_empty: "Nessuno snapshot",
+    btn_guide: "Guida",
+    btn_diff: "Modifiche",
+    guide_title: "Guida RustBind",
+    guide_body: "Crea regole, registra trigger e azioni, poi Salva per ricaricare il daemon. Il kill-switch annulla subito ogni sequenza. Usa budget di sicurezza, modalità compatibilità, esclusioni globali, auto-sospensione e Prova a secco per configurare in sicurezza. Snapshot e bozze di recupero proteggono il lavoro non salvato.",
+    modal_wizard_title: "Configurazione iniziale",
+    modal_wizard_body: "Scegli un template iniziale. Potrai modificare o eliminare tutto in seguito.",
+    btn_template_empty: "Inizia vuoto",
+    btn_template_coding: "Template programmazione",
+    btn_template_gaming: "Template gaming",
 
     label_context: "Contesto:",
     context_mode_global: "Ovunque (globale)",
@@ -2072,6 +2248,37 @@ const FR: UiStrings = UiStrings {
     label_auto_suspend: "Suspension automatique",
     checkbox_auto_suspend_lock: "Suspendre au verrouillage de la session Windows",
     checkbox_auto_suspend_idle: "Suspendre après inactivité (secondes)",
+    modal_recovery_title: "Récupérer un brouillon",
+    modal_recovery_body: "Un brouillon valide a été trouvé. Le restaurer ?",
+    btn_restore_draft: "Restaurer",
+    btn_discard_draft: "Supprimer",
+    toast_draft_restored: "Brouillon restauré dans l'éditeur",
+    toast_recovery_discarded: "Brouillon supprimé",
+    modal_diff_title: "Résumé des modifications",
+    btn_close_diff: "Fermer",
+    section_why_not_running: "Pourquoi ça ne démarre pas ?",
+    why_ready: "Prête dans les groupes actifs",
+    why_disabled: "Règle désactivée",
+    why_no_group: "Règle sans groupe",
+    why_inactive_group: "Groupe de la règle inactif",
+    why_conflict: "Conflit de déclencheur détecté",
+    why_empty_context: "Les filtres de contexte sont incompatibles",
+    why_no_rules: "Aucune règle configurée",
+    section_snapshots: "Instantanés de configuration",
+    btn_create_snapshot: "Créer un instantané",
+    btn_restore_snapshot: "Restaurer",
+    toast_snapshot_created: "Instantané créé",
+    toast_snapshot_restored: "Instantané restauré et rechargé",
+    snapshots_empty: "Aucun instantané",
+    btn_guide: "Guide",
+    btn_diff: "Modifications",
+    guide_title: "Guide RustBind",
+    guide_body: "Créez des règles, capturez déclencheur et actions, puis Enregistrez pour recharger le démon. Le kill-switch annule immédiatement toute séquence. Utilisez budgets, mode compatibilité, exclusions globales, suspension automatique et Simulation. Instantanés et brouillons protègent le travail non enregistré.",
+    modal_wizard_title: "Configuration initiale",
+    modal_wizard_body: "Choisissez un modèle de départ. Vous pourrez tout modifier plus tard.",
+    btn_template_empty: "Partir de zéro",
+    btn_template_coding: "Modèle développement",
+    btn_template_gaming: "Modèle gaming",
 
     label_context: "Contexte :",
     context_mode_global: "Partout (global)",
@@ -2336,6 +2543,37 @@ const DE: UiStrings = UiStrings {
     label_auto_suspend: "Automatische Sperre",
     checkbox_auto_suspend_lock: "Sperren bei Windows-Sitzungssperre",
     checkbox_auto_suspend_idle: "Nach Inaktivität sperren (Sekunden)",
+    modal_recovery_title: "Ungespeicherten Entwurf wiederherstellen",
+    modal_recovery_body: "Gültiger Wiederherstellungsentwurf gefunden. Im Editor wiederherstellen?",
+    btn_restore_draft: "Entwurf wiederherstellen",
+    btn_discard_draft: "Entwurf verwerfen",
+    toast_draft_restored: "Entwurf im Editor wiederhergestellt",
+    toast_recovery_discarded: "Entwurf verworfen",
+    modal_diff_title: "Zusammenfassung der Änderungen",
+    btn_close_diff: "Schließen",
+    section_why_not_running: "Warum startet es nicht?",
+    why_ready: "Bereit in aktiven Gruppen",
+    why_disabled: "Regel deaktiviert",
+    why_no_group: "Regel ohne Gruppe",
+    why_inactive_group: "Regelgruppe ist nicht aktiv",
+    why_conflict: "Auslöserkonflikt erkannt",
+    why_empty_context: "Kontextfilter passen nie zusammen",
+    why_no_rules: "Keine Regeln konfiguriert",
+    section_snapshots: "Konfigurations-Snapshots",
+    btn_create_snapshot: "Snapshot erstellen",
+    btn_restore_snapshot: "Wiederherstellen",
+    toast_snapshot_created: "Snapshot erstellt",
+    toast_snapshot_restored: "Snapshot wiederhergestellt und neu geladen",
+    snapshots_empty: "Keine Snapshots",
+    btn_guide: "Anleitung",
+    btn_diff: "Änderungen",
+    guide_title: "RustBind-Anleitung",
+    guide_body: "Erstelle Regeln, erfasse Auslöser und Aktionen, dann Speichern zum Neuladen des Daemons. Der Kill-Switch bricht Sequenzen sofort ab. Nutze Sicherheitsbudgets, Kompatibilitätsmodus, globale Ausschlüsse, Auto-Sperre und Testlauf. Snapshots und Entwürfe schützen ungespeicherte Arbeit.",
+    modal_wizard_title: "Ersteinrichtung",
+    modal_wizard_body: "Wähle eine Startvorlage. Du kannst später alles bearbeiten.",
+    btn_template_empty: "Leer starten",
+    btn_template_coding: "Programmiervorlage",
+    btn_template_gaming: "Gaming-Vorlage",
 
     label_context: "Kontext:",
     context_mode_global: "Überall (global)",
@@ -2600,6 +2838,37 @@ const ES: UiStrings = UiStrings {
     label_auto_suspend: "Suspensión automática",
     checkbox_auto_suspend_lock: "Suspender al bloquear la sesión de Windows",
     checkbox_auto_suspend_idle: "Suspender tras inactividad (segundos)",
+    modal_recovery_title: "Recuperar borrador",
+    modal_recovery_body: "Se encontró un borrador válido. ¿Restaurarlo en el editor?",
+    btn_restore_draft: "Restaurar borrador",
+    btn_discard_draft: "Descartar borrador",
+    toast_draft_restored: "Borrador restaurado en el editor",
+    toast_recovery_discarded: "Borrador descartado",
+    modal_diff_title: "Resumen de cambios",
+    btn_close_diff: "Cerrar",
+    section_why_not_running: "¿Por qué no arranca?",
+    why_ready: "Lista en los grupos activos",
+    why_disabled: "Regla desactivada",
+    why_no_group: "Regla sin grupo",
+    why_inactive_group: "El grupo de la regla no está activo",
+    why_conflict: "Conflicto de disparador detectado",
+    why_empty_context: "Los filtros de contexto nunca coinciden",
+    why_no_rules: "No hay reglas configuradas",
+    section_snapshots: "Instantáneas de configuración",
+    btn_create_snapshot: "Crear instantánea",
+    btn_restore_snapshot: "Restaurar",
+    toast_snapshot_created: "Instantánea creada",
+    toast_snapshot_restored: "Instantánea restaurada y recargada",
+    snapshots_empty: "Sin instantáneas",
+    btn_guide: "Guía",
+    btn_diff: "Cambios",
+    guide_title: "Guía de RustBind",
+    guide_body: "Crea reglas, captura disparador y acciones, y Guarda para recargar el daemon. El kill-switch cancela al instante cualquier secuencia. Usa presupuestos, modo compatibilidad, exclusiones globales, suspensión automática y Simulación. Instantáneas y borradores protegen el trabajo sin guardar.",
+    modal_wizard_title: "Configuración inicial",
+    modal_wizard_body: "Elige una plantilla inicial. Podrás editar o borrar todo después.",
+    btn_template_empty: "Empezar en blanco",
+    btn_template_coding: "Plantilla programación",
+    btn_template_gaming: "Plantilla gaming",
 
     label_context: "Contexto:",
     context_mode_global: "En todas partes (global)",

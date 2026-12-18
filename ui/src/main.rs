@@ -52,7 +52,7 @@ use rustbind::updater::{
 use crate::capture::{ActionCaptureState, EditingActionDraft, TriggerCaptureState};
 use crate::editor::{
     DuplicateActionCluster, EditorState, ImportCandidate, LoadedFileKind, NewActionKind,
-    RuleGroupFilter, RuleTriggerConflict,
+    RuleGroupFilter, RuleTriggerConflict, StarterTemplate,
 };
 use crate::i18n::Language;
 use crate::state::{DaemonBadgeKind, DaemonStatusView, RulesSubTab, SettingsSubTab, UiTab};
@@ -455,6 +455,11 @@ struct RustBindUiApp {
     latest_changelog_url: Option<String>,
     update_notice_dismissed: bool,
     startup_update_check_started: bool,
+    show_wizard: bool,
+    show_guide: bool,
+    show_diff_modal: bool,
+    recovery_draft: Option<Config>,
+    snapshots: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -484,6 +489,13 @@ impl RustBindUiApp {
         let rules_split_ratio = theme_config.rules_split_ratio;
         let groups_split_ratio = theme_config.groups_split_ratio;
         let last_seen_draft = editor.draft.clone();
+        let show_wizard =
+            matches!(editor.file_kind, LoadedFileKind::Missing) && editor.draft.rules.is_empty();
+        let recovery_draft = ConfigManager::default_recovery_draft_path()
+            .ok()
+            .and_then(|p| ConfigManager::load_recovery_draft_from(&p))
+            .filter(|cfg| cfg != &editor.draft);
+        let snapshots = ConfigManager::list_snapshots().unwrap_or_default();
         let validation_cache_draft = editor.draft.clone();
         let cached_validation = editor.validate_live();
         let cached_conflicts = editor.trigger_conflicts();
@@ -563,6 +575,11 @@ impl RustBindUiApp {
             latest_changelog_url,
             update_notice_dismissed: false,
             startup_update_check_started: false,
+            show_wizard,
+            show_guide: false,
+            show_diff_modal: false,
+            recovery_draft,
+            snapshots,
         };
         app.refresh_autostart_state();
         app
@@ -2034,7 +2051,7 @@ impl RustBindUiApp {
                     ("KeyUp", ActionToolbarItem::Add(NewActionKind::KeyUp)),
                     ("SendText", ActionToolbarItem::Add(NewActionKind::SendText)),
                 ];
-                let bottom_row: [(&str, ActionToolbarItem); 6] = [
+                let bottom_row: [(&str, ActionToolbarItem); 7] = [
                     ("Delay", ActionToolbarItem::Add(NewActionKind::Delay)),
                     (
                         "MouseClick",
@@ -2053,6 +2070,10 @@ impl RustBindUiApp {
                         "MouseMove",
                         ActionToolbarItem::Add(NewActionKind::MouseMove),
                     ),
+                    (
+                        "MouseDrag",
+                        ActionToolbarItem::Add(NewActionKind::MouseDrag),
+                    ),
                 ];
 
                 let btn_font = egui::TextStyle::Button.resolve(ui.style());
@@ -2066,8 +2087,9 @@ impl RustBindUiApp {
                         .x;
                     (text_w + btn_pad_x).ceil()
                 };
-                let mut col_widths = [0.0f32; 6];
-                for col in 0..6 {
+                let toolbar_cols = top_row.len().max(bottom_row.len());
+                let mut col_widths = vec![0.0f32; toolbar_cols];
+                for col in 0..toolbar_cols {
                     let top_w = measure_btn_w(top_row[col].0);
                     let bottom_w = bottom_row
                         .get(col)
@@ -2109,6 +2131,7 @@ impl RustBindUiApp {
                         InputAction::MouseUp { .. } => "MouseUp",
                         InputAction::MouseScroll { .. } => "MouseScroll",
                         InputAction::MouseMove { .. } => "MouseMove",
+                        InputAction::MouseDrag { .. } => "MouseDrag",
                     }
                 };
                 let item_space_x = ui.spacing().item_spacing.x;
@@ -2150,7 +2173,8 @@ impl RustBindUiApp {
                         | InputAction::KeyUp { key } => Some(key.as_str()),
                         InputAction::MouseClick { button }
                         | InputAction::MouseDown { button }
-                        | InputAction::MouseUp { button } => Some(button.as_str()),
+                        | InputAction::MouseUp { button }
+                        | InputAction::MouseDrag { button, .. } => Some(button.as_str()),
                         InputAction::MouseScroll { direction, .. } => Some(direction.as_str()),
                         InputAction::KeyChord { .. }
                         | InputAction::SendText { .. }
@@ -2276,6 +2300,22 @@ impl RustBindUiApp {
                                                 ));
                                             }
                                             InputAction::MouseMove { dx, dy } => {
+                                                ui.label("dx:");
+                                                ui.add(egui::DragValue::new(dx).range(
+                                                    -MAX_MOUSE_MOVE_DELTA..=MAX_MOUSE_MOVE_DELTA,
+                                                ));
+                                                ui.label("dy:");
+                                                ui.add(egui::DragValue::new(dy).range(
+                                                    -MAX_MOUSE_MOVE_DELTA..=MAX_MOUSE_MOVE_DELTA,
+                                                ));
+                                            }
+                                            InputAction::MouseDrag { button, dx, dy } => {
+                                                Self::render_mouse_button_combo_with_width(
+                                                    ui,
+                                                    &format!("act_drag_btn_{}_{}", rule_idx, a_idx),
+                                                    button,
+                                                    Some(max_action_select_w),
+                                                );
                                                 ui.label("dx:");
                                                 ui.add(egui::DragValue::new(dx).range(
                                                     -MAX_MOUSE_MOVE_DELTA..=MAX_MOUSE_MOVE_DELTA,
@@ -2421,6 +2461,31 @@ impl RustBindUiApp {
                                                         ));
                                                     }
                                                     InputAction::MouseMove { dx, dy } => {
+                                                        ui.label("dx:");
+                                                        ui.add(egui::DragValue::new(dx).range(
+                                                            -MAX_MOUSE_MOVE_DELTA
+                                                                ..=MAX_MOUSE_MOVE_DELTA,
+                                                        ));
+                                                        ui.label("dy:");
+                                                        ui.add(egui::DragValue::new(dy).range(
+                                                            -MAX_MOUSE_MOVE_DELTA
+                                                                ..=MAX_MOUSE_MOVE_DELTA,
+                                                        ));
+                                                    }
+                                                    InputAction::MouseDrag {
+                                                        button,
+                                                        dx,
+                                                        dy,
+                                                    } => {
+                                                        Self::render_mouse_button_combo_with_width(
+                                                            ui,
+                                                            &format!(
+                                                                "act_prev_drag_btn_{}_{}",
+                                                                rule_idx, a_idx
+                                                            ),
+                                                            button,
+                                                            Some(max_action_select_w),
+                                                        );
                                                         ui.label("dx:");
                                                         ui.add(egui::DragValue::new(dx).range(
                                                             -MAX_MOUSE_MOVE_DELTA
@@ -3873,6 +3938,10 @@ impl RustBindUiApp {
 
                 render_section_divider(ui);
 
+                self.render_snapshots_section(ui);
+
+                render_section_divider(ui);
+
                 let mut open_changelog = false;
                 let mut open_github = false;
                 let mut auto_check_toggled_on = false;
@@ -4462,6 +4531,125 @@ impl RustBindUiApp {
         }
     }
 
+    fn render_snapshots_section(&mut self, ui: &mut egui::Ui) {
+        let s = self.lang().s();
+        let is_locked = self.editor.is_locked_invalid();
+        let ctx = ui.ctx().clone();
+        let mut restore_path: Option<PathBuf> = None;
+        section_frame().show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(s.section_snapshots);
+                if ui
+                    .add_enabled(!is_locked, egui::Button::new(s.btn_create_snapshot))
+                    .clicked()
+                {
+                    match ConfigManager::create_snapshot(&self.editor.draft) {
+                        Ok(_) => {
+                            self.snapshots = ConfigManager::list_snapshots().unwrap_or_default();
+                            self.show_toast(false, s.toast_snapshot_created);
+                        }
+                        Err(err) => self.show_toast(true, err.to_string()),
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            if self.snapshots.is_empty() {
+                ui.small(s.snapshots_empty);
+            } else {
+                for path in &self.snapshots {
+                    ui.horizontal_wrapped(|ui| {
+                        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("?");
+                        ui.monospace(name);
+                        if ui
+                            .add_enabled(!is_locked, egui::Button::new(s.btn_restore_snapshot))
+                            .clicked()
+                        {
+                            restore_path = Some(path.clone());
+                        }
+                    });
+                }
+            }
+        });
+        if let Some(path) = restore_path {
+            match ConfigManager::restore_snapshot(&path) {
+                Ok(cfg) => {
+                    self.editor.apply_draft_config(cfg);
+                    self.last_seen_draft = self.editor.draft.clone();
+                    self.last_draft_change_at = None;
+                    if self.editor.save().is_ok() {
+                        if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                            ConfigManager::clear_recovery_draft_at(&path);
+                        }
+                        self.show_toast(false, s.toast_snapshot_restored);
+                        self.request_reload(&ctx);
+                    } else {
+                        self.flush_editor_notice_to_toast();
+                    }
+                }
+                Err(err) => self.show_toast(true, err.to_string()),
+            }
+        }
+    }
+
+    fn render_why_not_running_section(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang();
+        let s = lang.s();
+        let diag = self.daemon_diagnostics.clone().unwrap_or_default();
+        let mut pending_jump: Option<usize> = None;
+        section_frame().show(ui, |ui| {
+            ui.strong(s.section_why_not_running);
+            ui.add_space(4.0);
+            if self.editor.draft.rules.is_empty() {
+                ui.colored_label(egui::Color32::from_rgb(210, 140, 20), s.why_no_rules);
+                return;
+            }
+            for (idx, rule) in self.editor.draft.rules.iter().enumerate() {
+                let mut reasons: Vec<String> = Vec::new();
+                if !rule.enabled {
+                    reasons.push(s.why_disabled.to_string());
+                }
+                if rule.groups.is_empty() {
+                    reasons.push(s.why_no_group.to_string());
+                } else if !self.editor.is_rule_in_active_groups(rule) {
+                    reasons.push(s.why_inactive_group.to_string());
+                }
+                if self.cached_conflicts.contains_key(&idx) {
+                    reasons.push(s.why_conflict.to_string());
+                }
+                if self.editor.rule_has_empty_context_intersection(rule) {
+                    reasons.push(s.why_empty_context.to_string());
+                }
+                for skipped in &diag.skipped_rules {
+                    if skipped.rule_id == rule.id {
+                        reasons.push(lang.tr_skipped_reason(skipped.reason).to_string());
+                    }
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(&rule.name);
+                    if reasons.is_empty() {
+                        ui.colored_label(
+                            egui::Color32::from_rgb(46, 160, 67),
+                            format!("• {}", s.why_ready),
+                        );
+                    } else {
+                        ui.colored_label(
+                            egui::Color32::from_rgb(210, 140, 20),
+                            format!("• {}", reasons.join("; ")),
+                        );
+                        if ui.button(s.btn_open_rule).clicked() {
+                            pending_jump = Some(idx);
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(idx) = pending_jump {
+            self.editor.selected_rule_idx = Some(idx);
+            self.active_tab = UiTab::Rules;
+            self.rules_subtab = RulesSubTab::RuleList;
+        }
+    }
+
     fn render_general_settings(&mut self, ui: &mut egui::Ui) {
         let lang = self.lang();
         let s = lang.s();
@@ -4774,6 +4962,8 @@ impl RustBindUiApp {
                         self.active_tab = UiTab::Rules;
                         self.rules_subtab = RulesSubTab::RuleList;
                     }
+                    render_section_divider(ui);
+                    self.render_why_not_running_section(ui);
                 }
 
                 if !self.recent_logs_loaded {
@@ -4915,6 +5105,9 @@ impl RustBindUiApp {
                     .clicked()
                 {
                     if self.editor.save().is_ok() {
+                        if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                            ConfigManager::clear_recovery_draft_at(&path);
+                        }
                         let ctx = ui.ctx().clone();
                         self.request_reload(&ctx);
                     } else {
@@ -4928,6 +5121,15 @@ impl RustBindUiApp {
                     self.editor.discard_changes();
                     self.flush_editor_notice_to_toast();
                 }
+                if ui.button(s.btn_guide).clicked() {
+                    self.show_guide = true;
+                }
+                if ui
+                    .add_enabled(is_dirty, egui::Button::new(s.btn_diff))
+                    .clicked()
+                {
+                    self.show_diff_modal = true;
+                }
             });
         } else {
             ui.horizontal(|ui| {
@@ -4938,6 +5140,9 @@ impl RustBindUiApp {
                         .clicked()
                     {
                         if self.editor.save().is_ok() {
+                            if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                                ConfigManager::clear_recovery_draft_at(&path);
+                            }
                             let ctx = ui.ctx().clone();
                             self.request_reload(&ctx);
                         } else {
@@ -4950,6 +5155,15 @@ impl RustBindUiApp {
                     {
                         self.editor.discard_changes();
                         self.flush_editor_notice_to_toast();
+                    }
+                    if ui
+                        .add_enabled(is_dirty, egui::Button::new(s.btn_diff))
+                        .clicked()
+                    {
+                        self.show_diff_modal = true;
+                    }
+                    if ui.button(s.btn_guide).clicked() {
+                        self.show_guide = true;
                     }
                     if is_dirty {
                         ui.colored_label(egui::Color32::from_rgb(210, 140, 20), s.footer_unsaved);
@@ -5151,6 +5365,9 @@ impl RustBindUiApp {
                 }
                 _ => {
                     if self.editor.save().is_ok() {
+                        if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                            ConfigManager::clear_recovery_draft_at(&path);
+                        }
                         let _ = send_command(IpcCommand::ReloadConfig);
                         self.allow_close_with_dirty = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -6425,6 +6642,9 @@ impl RustBindUiApp {
                 .can_save_with_validation(self.cached_validation.is_ok())
         {
             if self.editor.save().is_ok() {
+                if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                    ConfigManager::clear_recovery_draft_at(&path);
+                }
                 self.request_reload(ctx);
             } else {
                 self.flush_editor_notice_to_toast();
@@ -6496,6 +6716,13 @@ impl RustBindUiApp {
             if !is_busy_input || now.duration_since(changed_at) >= UNDO_DEBOUNCE_DURATION {
                 self.editor.sync_history_from_draft();
                 self.last_draft_change_at = None;
+                if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                    if self.editor.is_dirty() {
+                        let _ = ConfigManager::write_recovery_draft_at(&path, &self.editor.draft);
+                    } else {
+                        ConfigManager::clear_recovery_draft_at(&path);
+                    }
+                }
             } else {
                 ctx.request_repaint_after(UNDO_DEBOUNCE_DURATION);
             }
@@ -6615,8 +6842,152 @@ impl RustBindUiApp {
     }
 
     /// Indica se almeno un modale o overlay di cattura/conferma e' attualmente aperto.
+    fn render_phase3_modals(&mut self, ctx: &egui::Context) {
+        let lang = self.lang();
+        let s = lang.s();
+        if self.show_wizard {
+            let mut chosen: Option<StarterTemplate> = None;
+            let mut dismissed = false;
+            egui::Window::new(s.modal_wizard_title)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    ui.label(s.modal_wizard_body);
+                    ui.add_space(8.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(s.btn_template_empty).clicked() {
+                            chosen = Some(StarterTemplate::Empty);
+                        }
+                        if ui.button(s.btn_template_coding).clicked() {
+                            chosen = Some(StarterTemplate::Coding);
+                        }
+                        if ui.button(s.btn_template_gaming).clicked() {
+                            chosen = Some(StarterTemplate::Gaming);
+                        }
+                        if ui.button(s.btn_close_diff).clicked() {
+                            dismissed = true;
+                        }
+                    });
+                });
+            if let Some(template) = chosen {
+                self.editor.apply_starter_template(template);
+                self.show_wizard = false;
+            } else if dismissed {
+                self.show_wizard = false;
+            }
+        }
+        if let Some(cfg) = self.recovery_draft.clone() {
+            let mut restore = false;
+            let mut discard = false;
+            egui::Window::new(s.modal_recovery_title)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    ui.label(s.modal_recovery_body);
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button(s.btn_restore_draft).clicked() {
+                            restore = true;
+                        }
+                        if ui.button(s.btn_discard_draft).clicked() {
+                            discard = true;
+                        }
+                    });
+                });
+            if restore {
+                self.editor.apply_draft_config(cfg);
+                self.recovery_draft = None;
+                if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                    ConfigManager::clear_recovery_draft_at(&path);
+                }
+                self.show_toast(false, s.toast_draft_restored);
+            } else if discard {
+                self.recovery_draft = None;
+                if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                    ConfigManager::clear_recovery_draft_at(&path);
+                }
+                self.show_toast(false, s.toast_recovery_discarded);
+            }
+        }
+        if self.show_diff_modal {
+            let summary = self.editor.draft_diff_summary();
+            let can_save = self
+                .editor
+                .can_save_with_validation(self.cached_validation.is_ok());
+            let mut save = false;
+            let mut close = false;
+            egui::Window::new(s.modal_diff_title)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    ui.label(lang.fmt_diff_summary(
+                        summary.added_rules,
+                        summary.modified_rules,
+                        summary.removed_rules,
+                        summary.groups_changed,
+                        summary.settings_changed,
+                    ));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(can_save, egui::Button::new(s.btn_save))
+                            .clicked()
+                        {
+                            save = true;
+                        }
+                        if ui.button(s.btn_close_diff).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            if save && self.editor.save().is_ok() {
+                if let Ok(path) = ConfigManager::default_recovery_draft_path() {
+                    ConfigManager::clear_recovery_draft_at(&path);
+                }
+                self.show_diff_modal = false;
+                self.request_reload(ctx);
+            } else if close {
+                self.show_diff_modal = false;
+            }
+        }
+        if self.show_guide {
+            let mut close = false;
+            egui::Window::new(s.guide_title)
+                .collapsible(false)
+                .resizable(true)
+                .default_width(460.0)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(360.0)
+                        .show(ui, |ui| {
+                            ui.add(egui::Label::new(s.guide_body).wrap());
+                        });
+                    ui.add_space(8.0);
+                    if ui.button(s.btn_close_diff).clicked() {
+                        close = true;
+                    }
+                });
+            if close {
+                self.show_guide = false;
+            }
+        }
+    }
+
     fn has_open_modal(&self) -> bool {
-        self.pending_delete.is_some() || self.capture_modal.is_some()
+        self.pending_delete.is_some()
+            || self.capture_modal.is_some()
+            || self.show_wizard
+            || self.show_guide
+            || self.show_diff_modal
+            || self.recovery_draft.is_some()
     }
 
     fn is_toml_config_path(path: &Path) -> bool {
@@ -6943,6 +7314,7 @@ impl eframe::App for RustBindUiApp {
         self.handle_config_file_drag_and_drop(&ctx);
         self.render_delete_confirmation_modal(&ctx);
         self.render_capture_modal(&ctx);
+        self.render_phase3_modals(&ctx);
         self.sync_capture_daemon_guard(&ctx);
         self.render_floating_update_notice(&ctx, update_notice_id);
         self.render_floating_toast(&ctx, toast_id);
@@ -7046,6 +7418,9 @@ fn format_compact_action(action: &InputAction) -> String {
             format!("Wheel {} {}{}", direction.as_str(), sign, steps)
         }
         InputAction::MouseMove { dx, dy } => format!("Move ({dx}, {dy})"),
+        InputAction::MouseDrag { button, dx, dy } => {
+            format!("Drag {} ({dx}, {dy})", button.as_str())
+        }
     }
 }
 

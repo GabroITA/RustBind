@@ -482,6 +482,14 @@ impl InputSender for WindowsInputSender {
                 let inputs = [Self::make_mouse_move_input(*dx, *dy)];
                 self.send_inputs_batch(&inputs)?;
             }
+            InputAction::MouseDrag { button, dx, dy } => {
+                let inputs = [
+                    Self::make_mouse_button_input(*button, false),
+                    Self::make_mouse_move_input(*dx, *dy),
+                    Self::make_mouse_button_input(*button, true),
+                ];
+                self.send_inputs_batch(&inputs)?;
+            }
         }
 
         Ok(())

@@ -349,7 +349,7 @@ impl ConfigManager {
                             });
                         }
                     }
-                    InputAction::MouseMove { dx, dy } => {
+                    InputAction::MouseMove { dx, dy } | InputAction::MouseDrag { dx, dy, .. } => {
                         if (*dx == 0 && *dy == 0)
                             || dx.unsigned_abs() > MAX_MOUSE_MOVE_DELTA as u32
                             || dy.unsigned_abs() > MAX_MOUSE_MOVE_DELTA as u32
@@ -371,6 +371,94 @@ impl ConfigManager {
         }
 
         Ok(())
+    }
+
+    /// Risolve la directory degli snapshot di configurazione (`%APPDATA%\\RustBind\\snapshots`).
+    pub fn resolve_snapshots_dir(base_config_dir: &Path) -> PathBuf {
+        Self::resolve_app_data_dir(base_config_dir).join("snapshots")
+    }
+
+    /// Determina la directory standard degli snapshot di configurazione.
+    pub fn default_snapshots_dir() -> Result<PathBuf, ConfigError> {
+        let base_dirs = BaseDirs::new().ok_or(ConfigError::AppDataNotFound)?;
+        Ok(Self::resolve_snapshots_dir(base_dirs.config_dir()))
+    }
+
+    /// Determina il percorso standard della bozza di recupero (`%APPDATA%\\RustBind\\draft_recovery.toml`).
+    pub fn default_recovery_draft_path() -> Result<PathBuf, ConfigError> {
+        let base_dirs = BaseDirs::new().ok_or(ConfigError::AppDataNotFound)?;
+        Ok(Self::resolve_app_data_dir(base_dirs.config_dir()).join("draft_recovery.toml"))
+    }
+
+    /// Crea uno snapshot validato della configurazione nella directory indicata.
+    pub fn create_snapshot_at(
+        snapshots_dir: &Path,
+        config: &Config,
+    ) -> Result<PathBuf, ConfigError> {
+        let toml_str = Self::save_to_string(config)?;
+        fs::create_dir_all(snapshots_dir)?;
+        let millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let counter = TMP_FILE_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let path = snapshots_dir.join(format!("snapshot-{millis:013}-{counter}.toml"));
+        Self::atomic_write_file(&path, toml_str.as_bytes())?;
+        Ok(path)
+    }
+
+    /// Crea uno snapshot nella directory standard degli snapshot.
+    pub fn create_snapshot(config: &Config) -> Result<PathBuf, ConfigError> {
+        let dir = Self::default_snapshots_dir()?;
+        Self::create_snapshot_at(&dir, config)
+    }
+
+    /// Elenca gli snapshot nella directory indicata, dal più recente al più vecchio.
+    pub fn list_snapshots_in(snapshots_dir: &Path) -> Vec<PathBuf> {
+        let Ok(entries) = fs::read_dir(snapshots_dir) else {
+            return Vec::new();
+        };
+        let mut out: Vec<PathBuf> = entries
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|path| {
+                path.is_file()
+                    && path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("toml"))
+            })
+            .collect();
+        out.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+        out
+    }
+
+    /// Elenca gli snapshot nella directory standard, dal più recente al più vecchio.
+    pub fn list_snapshots() -> Result<Vec<PathBuf>, ConfigError> {
+        Ok(Self::list_snapshots_in(&Self::default_snapshots_dir()?))
+    }
+
+    /// Ripristina e valida una configurazione da un file snapshot.
+    pub fn restore_snapshot(path: &Path) -> Result<Config, ConfigError> {
+        Self::load_from_file(path)
+    }
+
+    /// Scrive la bozza di recupero in modo atomico dopo averla validata.
+    pub fn write_recovery_draft_at(path: &Path, config: &Config) -> Result<(), ConfigError> {
+        let toml_str = Self::save_to_string(config)?;
+        Self::atomic_write_file(path, toml_str.as_bytes())
+    }
+
+    /// Carica la bozza di recupero se presente e valida.
+    pub fn load_recovery_draft_from(path: &Path) -> Option<Config> {
+        if !path.is_file() {
+            return None;
+        }
+        Self::load_from_file(path).ok()
+    }
+
+    /// Rimuove la bozza di recupero se presente.
+    pub fn clear_recovery_draft_at(path: &Path) {
+        let _ = fs::remove_file(path);
     }
 
     fn validate_window_filter(wf: &crate::core::rule::WindowFilter) -> Result<(), ConfigError> {
@@ -565,4 +653,34 @@ pub fn is_valid_ascii_identifier(value: &str) -> bool {
         && trimmed
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_and_recovery_roundtrip() {
+        let dir =
+            std::env::temp_dir().join(format!("rustbind_manager_phase3_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let snap_dir = dir.join("snapshots");
+        let cfg = Config::default();
+        let snap = ConfigManager::create_snapshot_at(&snap_dir, &cfg).expect("snapshot");
+        assert_eq!(ConfigManager::list_snapshots_in(&snap_dir).len(), 1);
+        assert_eq!(
+            ConfigManager::restore_snapshot(&snap).expect("restore"),
+            cfg
+        );
+
+        let recovery = dir.join("recovery.toml");
+        ConfigManager::write_recovery_draft_at(&recovery, &cfg).expect("write recovery");
+        assert_eq!(
+            ConfigManager::load_recovery_draft_from(&recovery),
+            Some(cfg)
+        );
+        ConfigManager::clear_recovery_draft_at(&recovery);
+        assert!(ConfigManager::load_recovery_draft_from(&recovery).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

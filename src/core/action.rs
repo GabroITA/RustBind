@@ -93,6 +93,12 @@ pub enum InputAction {
     },
     /// Spostamento relativo del puntatore in pixel (`dx`, `dy`) tramite `MOUSEEVENTF_MOVE`.
     MouseMove { dx: i32, dy: i32 },
+    /// Trascinamento mouse composto: press, spostamento relativo e rilascio.
+    MouseDrag {
+        button: MouseButton,
+        dx: i32,
+        dy: i32,
+    },
 }
 
 impl fmt::Debug for InputAction {
@@ -132,6 +138,12 @@ impl fmt::Debug for InputAction {
                 .finish(),
             Self::MouseMove { dx, dy } => f
                 .debug_struct("MouseMove")
+                .field("dx", dx)
+                .field("dy", dy)
+                .finish(),
+            Self::MouseDrag { button, dx, dy } => f
+                .debug_struct("MouseDrag")
+                .field("button", button)
                 .field("dx", dx)
                 .field("dy", dy)
                 .finish(),

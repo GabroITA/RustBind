@@ -27,6 +27,7 @@ pub fn count_action_events(action: &InputAction) -> usize {
         InputAction::MouseUp { .. } => 1,
         InputAction::MouseScroll { .. } => 1,
         InputAction::MouseMove { .. } => 1,
+        InputAction::MouseDrag { .. } => 3, // MouseDown + MouseMove + MouseUp
     }
 }
 

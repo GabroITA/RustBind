@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use crate::i18n::Language;
 use rustbind::config::error::ConfigError;
@@ -13,6 +14,24 @@ use rustbind::core::key::VirtualKey;
 use rustbind::core::modifiers::Modifiers;
 use rustbind::core::rule::{Rule, Trigger, default_rule_group, default_rule_groups};
 use rustbind::engine::circuit_breaker::{count_sequence_events, total_sequence_delay_ms};
+
+/// Template di primo avvio offerti dal wizard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StarterTemplate {
+    Empty,
+    Coding,
+    Gaming,
+}
+
+/// Riepilogo delle differenze tra bozza e ultima configurazione salvata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DraftDiffSummary {
+    pub added_rules: usize,
+    pub modified_rules: usize,
+    pub removed_rules: usize,
+    pub groups_changed: bool,
+    pub settings_changed: bool,
+}
 
 /// Tipi di azione aggiungibili in una regola (escluso `LaunchProcess`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +47,7 @@ pub enum NewActionKind {
     MouseUp,
     MouseScroll,
     MouseMove,
+    MouseDrag,
 }
 
 /// Stato di caricamento del file `config.toml` su disco.
@@ -831,6 +851,125 @@ impl EditorState {
         Some(insert_idx)
     }
 
+    /// Riepiloga le differenze tra la bozza corrente e l'ultima configurazione salvata.
+    pub fn draft_diff_summary(&self) -> DraftDiffSummary {
+        let mut summary = DraftDiffSummary::default();
+        let old_by_id: HashMap<&str, &Rule> = self
+            .saved_baseline
+            .rules
+            .iter()
+            .map(|r| (r.id.as_str(), r))
+            .collect();
+        let new_by_id: HashMap<&str, &Rule> = self
+            .draft
+            .rules
+            .iter()
+            .map(|r| (r.id.as_str(), r))
+            .collect();
+        for rule in &self.draft.rules {
+            match old_by_id.get(rule.id.as_str()) {
+                None => summary.added_rules += 1,
+                Some(old) if *old != rule => summary.modified_rules += 1,
+                Some(_) => {}
+            }
+        }
+        for rule in &self.saved_baseline.rules {
+            if !new_by_id.contains_key(rule.id.as_str()) {
+                summary.removed_rules += 1;
+            }
+        }
+        summary.groups_changed = self.draft.groups != self.saved_baseline.groups
+            || self.draft.group_filters != self.saved_baseline.group_filters;
+        summary.settings_changed = self.draft.settings != self.saved_baseline.settings;
+        summary
+    }
+
+    /// Applica un template di primo avvio sostituendo la bozza corrente.
+    pub fn apply_starter_template(&mut self, template: StarterTemplate) {
+        if self.is_locked_invalid() {
+            return;
+        }
+        self.draft = Config::default();
+        match template {
+            StarterTemplate::Empty => {}
+            StarterTemplate::Coding => {
+                self.draft.rules.push(Self::template_rule(
+                    "regola_1",
+                    "Salva (esempio)",
+                    "Ctrl+Alt+1",
+                    vec![InputAction::KeyChord {
+                        binding: KeyBinding::from_str("Ctrl+S").unwrap(),
+                    }],
+                ));
+                self.draft.rules.push(Self::template_rule(
+                    "regola_2",
+                    "Cerca (esempio)",
+                    "Ctrl+Alt+2",
+                    vec![InputAction::KeyChord {
+                        binding: KeyBinding::from_str("Ctrl+F").unwrap(),
+                    }],
+                ));
+            }
+            StarterTemplate::Gaming => {
+                self.draft.rules.push(Self::template_rule(
+                    "regola_1",
+                    "Tasto 1 (esempio)",
+                    "Ctrl+Alt+1",
+                    vec![InputAction::KeyClick {
+                        key: VirtualKey::Num1,
+                    }],
+                ));
+                self.draft.rules.push(Self::template_rule(
+                    "regola_2",
+                    "Tasto 2 (esempio)",
+                    "Ctrl+Alt+2",
+                    vec![InputAction::KeyClick {
+                        key: VirtualKey::Num2,
+                    }],
+                ));
+            }
+        }
+        self.selected_rule_idx = if self.draft.rules.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+        self.reset_history();
+    }
+
+    fn template_rule(id: &str, name: &str, binding: &str, actions: Vec<InputAction>) -> Rule {
+        Rule {
+            id: id.to_string(),
+            name: name.to_string(),
+            groups: default_rule_groups(),
+            enabled: true,
+            wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
+            window_filter: None,
+            trigger: Trigger::Hotkey {
+                binding: KeyBinding::from_str(binding).unwrap(),
+            },
+            actions,
+        }
+    }
+
+    /// Applica una configurazione di recupero o snapshot alla bozza senza salvarla su disco.
+    pub fn apply_draft_config(&mut self, config: Config) {
+        if self.is_locked_invalid() {
+            return;
+        }
+        self.draft = config;
+        self.selected_rule_idx = if self.draft.rules.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+        self.reset_history();
+    }
+
     /// Esegue un dry-run logico della regola senza inviare input: valida la regola,
     /// calcola azioni/eventi/ritardo deterministico e segnala se i budget sono superati.
     /// Restituisce `(azioni, eventi, ritardo_totale_ms, budget_ok)`.
@@ -1472,6 +1611,11 @@ impl EditorState {
                 steps: 1,
             },
             NewActionKind::MouseMove => InputAction::MouseMove { dx: 0, dy: 50 },
+            NewActionKind::MouseDrag => InputAction::MouseDrag {
+                button: MouseButton::Left,
+                dx: 50,
+                dy: 0,
+            },
         };
         rule.actions.push(action);
         true
@@ -2412,5 +2556,22 @@ key = "B"
             editor.dry_run_rule(idx),
             Err(ConfigError::KeyChordRequiresModifier { .. })
         ));
+    }
+
+    #[test]
+    fn starter_templates_are_valid_and_diff_tracks_rules() {
+        let mut editor = EditorState::from_path(None, None);
+        let before = editor.draft_diff_summary();
+        assert_eq!(before.added_rules, 0);
+
+        editor.apply_starter_template(StarterTemplate::Coding);
+        assert!(!editor.draft.rules.is_empty());
+        assert!(ConfigManager::save_to_string(&editor.draft).is_ok());
+        let after = editor.draft_diff_summary();
+        assert!(after.added_rules > 0 || after.modified_rules > 0);
+
+        editor.apply_starter_template(StarterTemplate::Gaming);
+        assert!(ConfigManager::save_to_string(&editor.draft).is_ok());
+        assert!(!editor.draft.rules.is_empty());
     }
 }
