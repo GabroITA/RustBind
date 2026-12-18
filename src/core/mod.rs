@@ -27,6 +27,10 @@ pub const MAX_RULES_PER_CONFIG: usize = 512;
 pub const MAX_GROUPS_PER_CONFIG: usize = 64;
 pub const MAX_MOUSE_SCROLL_STEPS: i32 = 50;
 pub const MAX_MOUSE_MOVE_DELTA: i32 = 10_000;
+pub const MAX_EXCLUDED_PROCESSES: usize = 64;
+pub const MAX_RULE_DURATION_BUDGET_MS: u64 = 3_600_000;
+pub const MAX_RULE_EVENTS_BUDGET: u32 = 100_000;
+pub const MAX_RULE_TOTAL_DELAY_BUDGET_MS: u64 = 3_600_000;
 
 #[cfg(test)]
 mod tests {

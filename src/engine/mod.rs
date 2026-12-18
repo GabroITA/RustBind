@@ -40,6 +40,10 @@ mod tests {
                     groups: default_rule_groups(),
                     enabled: true,
                     wait_for_modifier_release: false,
+                    max_duration_ms: None,
+                    max_events: None,
+                    max_total_delay_ms: None,
+                    compatibility_mode: false,
                     window_filter: None,
                     trigger: Trigger::Hotkey {
                         binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -54,6 +58,10 @@ mod tests {
                     groups: default_rule_groups(),
                     enabled: true,
                     wait_for_modifier_release: false,
+                    max_duration_ms: None,
+                    max_events: None,
+                    max_total_delay_ms: None,
+                    compatibility_mode: false,
                     window_filter: None,
                     trigger: Trigger::Hotkey {
                         binding: KeyBinding::from_str("Ctrl+2").unwrap(),
@@ -196,6 +204,10 @@ mod tests {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: None,
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -263,6 +275,10 @@ mod tests {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: None,
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -323,6 +339,10 @@ mod tests {
                 groups: default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -335,6 +355,10 @@ mod tests {
                 groups: default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+2").unwrap(),
@@ -815,6 +839,10 @@ mod tests {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: None,
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::from_str("Alt+E").unwrap(),
@@ -900,6 +928,10 @@ mod tests {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: Some(WindowFilter {
                 mode: WindowFilterMode::Exclude,
                 process_name: Some("valorant.exe".to_string()),
@@ -1025,6 +1057,10 @@ mod tests {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: None,
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::from_str("Ctrl+5").unwrap(),
@@ -1039,6 +1075,10 @@ mod tests {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: None,
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::from_str("Ctrl+5").unwrap(),
@@ -1125,6 +1165,10 @@ mod tests {
                 groups: default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: Some(WindowFilter {
                     mode: WindowFilterMode::Include,
                     process_name: Some("code.exe".to_string()),
@@ -1284,5 +1328,216 @@ mod tests {
             clock.now().duration_since(start) >= Duration::from_secs(1),
             "il nuovo limite di 2 eventi/s deve essere applicato dopo il reload"
         );
+    }
+
+    #[test]
+    fn test_global_exclusion_unregisters_all_user_rules_and_restores_on_exit() {
+        use crate::core::rule::ForegroundWindow;
+        use crate::engine::state::SkippedRuleReason;
+
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut config = make_test_config();
+        config.settings.excluded_processes =
+            vec!["game.exe".to_string(), "steam.exe, code.exe".to_string()];
+        let mut runner = EngineRunner::new(platform.clone(), platform.clone(), clock, &Ok(config));
+        assert!(runner.has_contextual_rules());
+        assert_eq!(runner.active_rules_count(), 2);
+        let initial_registered = platform
+            .registered_hotkeys
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .len();
+        assert!(initial_registered >= 3);
+
+        runner.on_foreground_changed(ForegroundWindow {
+            process_name: Some("GAME.EXE".to_string()),
+        });
+        assert_eq!(runner.active_rules_count(), 0);
+        {
+            let reg = platform
+                .registered_hotkeys
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            assert_eq!(reg.len(), 1);
+            assert!(reg.contains_key(&KILL_SWITCH_HOTKEY_ID));
+        }
+        let skipped = runner.skipped_rules();
+        assert_eq!(skipped.len(), 2);
+        assert!(
+            skipped
+                .iter()
+                .all(|s| s.reason == SkippedRuleReason::GloballyExcludedProcess)
+        );
+
+        runner.on_foreground_changed(ForegroundWindow {
+            process_name: Some("notepad.exe".to_string()),
+        });
+        assert_eq!(runner.active_rules_count(), 2);
+        assert!(runner.skipped_rules().is_empty());
+        assert_eq!(
+            platform
+                .registered_hotkeys
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .len(),
+            initial_registered
+        );
+    }
+
+    #[test]
+    fn test_compatibility_mode_disables_passthrough_variants_and_uses_wait_path() {
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut config = make_test_config();
+        config.rules.truncate(1);
+        config.rules[0].trigger = Trigger::Hotkey {
+            binding: KeyBinding::from_str("Alt+Left").unwrap(),
+        };
+        config.rules[0].actions = vec![InputAction::KeyClick {
+            key: VirtualKey::Home,
+        }];
+        config.rules[0].compatibility_mode = true;
+
+        let mut runner = EngineRunner::new(platform.clone(), platform.clone(), clock, &Ok(config));
+        let passthrough = KeyBinding::from_str("Alt+Shift+Left").unwrap();
+        {
+            let reg = platform
+                .registered_hotkeys
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            assert_eq!(reg.len(), 2, "solo kill-switch e trigger primario");
+            assert!(!reg.values().any(|b| *b == passthrough));
+        }
+        let primary_id = platform
+            .registered_hotkeys
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .find_map(|(id, b)| (*b == KeyBinding::from_str("Alt+Left").unwrap()).then_some(*id))
+            .unwrap();
+        runner.handle_hotkey(primary_id);
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        while platform.get_wait_for_modifiers_calls() == 0 && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(platform.get_wait_for_modifiers_calls(), 1);
+        assert_eq!(platform.get_suppressed_modifiers_calls(), 0);
+
+        // Stessa modalità tramite gruppo di compatibilità.
+        let mut grouped = make_test_config();
+        grouped.rules.truncate(1);
+        grouped.rules[0].trigger = Trigger::Hotkey {
+            binding: KeyBinding::from_str("Alt+Left").unwrap(),
+        };
+        grouped.rules[0].actions = vec![InputAction::KeyClick {
+            key: VirtualKey::Home,
+        }];
+        grouped.settings.compatibility_groups = vec!["default".to_string()];
+        let platform2 = MockPlatform::new();
+        let runner2 = EngineRunner::new(
+            platform2.clone(),
+            platform2.clone(),
+            Arc::new(MockClock::new()),
+            &Ok(grouped),
+        );
+        let reg = platform2
+            .registered_hotkeys
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        assert_eq!(reg.len(), 2);
+        assert!(!reg.values().any(|b| *b == passthrough));
+        assert_eq!(runner2.active_rules_count(), 1);
+    }
+
+    #[test]
+    fn test_executor_safety_budgets_and_compatibility_input_path() {
+        use crate::core::modifiers::Modifiers;
+        use crate::engine::circuit_breaker::RateLimiter;
+        use crate::engine::clock::MockClock;
+        use crate::engine::executor::{ExecutionRequest, execute_sequence};
+        use crate::platform::traits::PlatformError;
+
+        let make_request = |actions: Vec<InputAction>| ExecutionRequest {
+            rule_id: "budget_test".to_string(),
+            actions,
+            trigger_modifiers: Modifiers::default(),
+            wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
+        };
+
+        // Budget eventi: KeyDown consuma 1 evento, KeyClick ne richiede 2.
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut limiter = RateLimiter::new(clock.clone(), 100);
+        let cancel = AtomicBool::new(false);
+        let mut req = make_request(vec![
+            InputAction::KeyDown {
+                key: VirtualKey::KeyA,
+            },
+            InputAction::KeyClick {
+                key: VirtualKey::KeyB,
+            },
+        ]);
+        req.max_events = Some(1);
+        assert_eq!(
+            execute_sequence(&req, &platform, &mut limiter, clock.as_ref(), &cancel),
+            Err(PlatformError::SafetyBudgetExceeded)
+        );
+        assert_eq!(platform.get_dispatched_actions().len(), 1);
+        assert!(platform.get_pressed_keys().is_empty());
+
+        // Budget ritardo totale: il secondo Delay supera il limite.
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut limiter = RateLimiter::new(clock.clone(), 100);
+        let mut req = make_request(vec![
+            InputAction::Delay { milliseconds: 100 },
+            InputAction::Delay { milliseconds: 100 },
+        ]);
+        req.max_total_delay_ms = Some(150);
+        assert_eq!(
+            execute_sequence(&req, &platform, &mut limiter, clock.as_ref(), &cancel),
+            Err(PlatformError::SafetyBudgetExceeded)
+        );
+        let _ = &clock;
+
+        // Budget durata: un Delay che raggiunge il limite blocca l'azione successiva.
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut limiter = RateLimiter::new(clock.clone(), 100);
+        let mut req = make_request(vec![
+            InputAction::Delay { milliseconds: 100 },
+            InputAction::KeyClick {
+                key: VirtualKey::KeyC,
+            },
+        ]);
+        req.max_duration_ms = Some(100);
+        assert_eq!(
+            execute_sequence(&req, &platform, &mut limiter, clock.as_ref(), &cancel),
+            Err(PlatformError::SafetyBudgetExceeded)
+        );
+        assert!(platform.get_dispatched_actions().is_empty());
+
+        // Modalità compatibilità: usa l'attesa dei modificatori fisici, non la soppressione.
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut limiter = RateLimiter::new(clock.clone(), 100);
+        let modifiers = Modifiers {
+            ctrl: true,
+            ..Default::default()
+        };
+        let mut req = make_request(vec![InputAction::KeyClick {
+            key: VirtualKey::KeyA,
+        }]);
+        req.trigger_modifiers = modifiers;
+        req.compatibility_mode = true;
+        execute_sequence(&req, &platform, &mut limiter, clock.as_ref(), &cancel).unwrap();
+        assert_eq!(platform.get_wait_for_modifiers_calls(), 1);
+        assert_eq!(platform.get_suppressed_modifiers_calls(), 0);
+        assert_eq!(platform.get_restored_modifiers_calls(), 0);
     }
 }

@@ -63,6 +63,21 @@ pub enum ConfigError {
     #[error("Il filtro applicazione supera la lunghezza massima consentita ({max} caratteri)")]
     WindowFilterTooLong { max: usize },
 
+    #[error("La lista di esclusione globale contiene troppi processi ({count} > {max})")]
+    TooManyExcludedProcesses { count: usize, max: usize },
+
+    #[error("Gruppo in modalità compatibilità duplicato nella configurazione: '{0}'")]
+    DuplicateCompatibilityGroup(String),
+
+    #[error(
+        "La regola '{rule_id}' specifica un budget di sicurezza non valido per '{field}' (intervallo consentito: 1..={max})"
+    )]
+    InvalidRuleBudget {
+        rule_id: String,
+        field: &'static str,
+        max: u64,
+    },
+
     #[error("Il nome della regola non può essere vuoto")]
     EmptyRuleName,
 

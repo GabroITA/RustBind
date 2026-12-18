@@ -17,6 +17,10 @@ pub struct ExecutionRequest {
     pub actions: Vec<InputAction>,
     pub trigger_modifiers: Modifiers,
     pub wait_for_modifier_release: bool,
+    pub max_duration_ms: Option<u64>,
+    pub max_events: Option<u32>,
+    pub max_total_delay_ms: Option<u64>,
+    pub compatibility_mode: bool,
 }
 
 /// Guard RAII per garantire il ripristino di `is_running` anche in caso di errore o panic.
@@ -248,7 +252,7 @@ where
     };
 
     if request.trigger_modifiers.any() {
-        if request.wait_for_modifier_release {
+        if request.wait_for_modifier_release || request.compatibility_mode {
             if let Err(err) = input_sender.wait_for_physical_modifiers_release(
                 &request.trigger_modifiers,
                 cancel_flag,
@@ -268,15 +272,41 @@ where
         }
     }
 
-    // 2. Esecuzione azione per azione
+    // 2. Esecuzione azione per azione con budget di sicurezza opzionali
+    let mut delay_total_ms = 0u64;
+    let mut events_total = 0usize;
     for action in &request.actions {
         if cancel_flag.load(Ordering::Relaxed) {
             let _ = input_sender.release_pressed_keys();
             return Err(PlatformError::ExecutionCancelled);
         }
+        if let Some(max_duration) = request.max_duration_ms
+            && clock.now().saturating_duration_since(start_time)
+                >= Duration::from_millis(max_duration)
+        {
+            let _ = input_sender.release_pressed_keys();
+            return Err(PlatformError::SafetyBudgetExceeded);
+        }
 
         match action {
             InputAction::Delay { milliseconds } => {
+                if let Some(max_delay) = request.max_total_delay_ms
+                    && delay_total_ms.saturating_add(*milliseconds) > max_delay
+                {
+                    let _ = input_sender.release_pressed_keys();
+                    return Err(PlatformError::SafetyBudgetExceeded);
+                }
+                if let Some(max_duration) = request.max_duration_ms
+                    && clock
+                        .now()
+                        .saturating_duration_since(start_time)
+                        .saturating_add(Duration::from_millis(*milliseconds))
+                        > Duration::from_millis(max_duration)
+                {
+                    let _ = input_sender.release_pressed_keys();
+                    return Err(PlatformError::SafetyBudgetExceeded);
+                }
+                delay_total_ms = delay_total_ms.saturating_add(*milliseconds);
                 clock.sleep_interruptible(Duration::from_millis(*milliseconds), cancel_flag)?;
             }
             InputAction::SendText { text } => {
@@ -312,12 +342,26 @@ where
                     }
                     let chunk_action = InputAction::SendText { text: chunk_text };
                     let evs = count_action_events(&chunk_action);
+                    if let Some(max_events) = request.max_events
+                        && events_total.saturating_add(evs) > max_events as usize
+                    {
+                        let _ = input_sender.release_pressed_keys();
+                        return Err(PlatformError::SafetyBudgetExceeded);
+                    }
+                    events_total = events_total.saturating_add(evs);
                     rate_limiter.throttle(evs, cancel_flag)?;
                     input_sender.send_action(&chunk_action, cancel_flag)?;
                 }
             }
             other => {
                 let evs = count_action_events(other);
+                if let Some(max_events) = request.max_events
+                    && events_total.saturating_add(evs) > max_events as usize
+                {
+                    let _ = input_sender.release_pressed_keys();
+                    return Err(PlatformError::SafetyBudgetExceeded);
+                }
+                events_total = events_total.saturating_add(evs);
                 rate_limiter.throttle(evs, cancel_flag)?;
                 input_sender.send_action(other, cancel_flag)?;
             }

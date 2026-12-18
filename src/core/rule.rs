@@ -157,6 +157,19 @@ pub struct Rule {
     /// Se `true`, attende il rilascio dei tasti modificatori fisici del trigger prima di eseguire la sequenza.
     #[serde(default)]
     pub wait_for_modifier_release: bool,
+    /// Limite opzionale di durata complessiva della sequenza in millisecondi.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_duration_ms: Option<u64>,
+    /// Limite opzionale di eventi di input sintetico generati dalla sequenza.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_events: Option<u32>,
+    /// Limite opzionale alla somma dei ritardi `Delay` della sequenza in millisecondi.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_total_delay_ms: Option<u64>,
+    /// Modalità compatibilità: nessuna variante pass-through automatica e nessun input sintetico
+    /// aggiuntivo per i modificatori del trigger.
+    #[serde(default)]
+    pub compatibility_mode: bool,
     /// Filtro contestuale opzionale su applicazione e/o titolo della finestra attiva.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_filter: Option<WindowFilter>,

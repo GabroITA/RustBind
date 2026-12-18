@@ -52,6 +52,15 @@ pub struct GeneralSettings {
     /// Se vuoto, nessun filtro di gruppo è applicato e tutte le regole abilitate vengono registrate.
     #[serde(default)]
     pub active_groups: Vec<String>,
+
+    /// Elenco globale di processi (nomi `.exe` o elenchi separati da virgola) in cui nessuna regola
+    /// deve mai essere registrata o eseguita.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded_processes: Vec<String>,
+
+    /// Gruppi per cui è attiva la modalità compatibilità (input sintetico minimale).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compatibility_groups: Vec<String>,
 }
 
 impl Default for GeneralSettings {
@@ -61,6 +70,8 @@ impl Default for GeneralSettings {
             resume_hotkey: None,
             max_events_per_second: default_max_events_per_second(),
             active_groups: Vec::new(),
+            excluded_processes: Vec::new(),
+            compatibility_groups: Vec::new(),
         }
     }
 }
@@ -182,6 +193,38 @@ impl Config {
                     && self.settings.active_groups[0].trim() == default_rule_group()
                     && target != default_rule_group())
         }
+    }
+
+    /// Indica se il processo in primo piano è escluso globalmente da tutte le regole.
+    pub fn is_process_globally_excluded(&self, fg: &ForegroundWindow) -> bool {
+        let tokens: Vec<&str> = self
+            .settings
+            .excluded_processes
+            .iter()
+            .flat_map(|raw| raw.split(','))
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .collect();
+        if tokens.is_empty() {
+            return false;
+        }
+        let joined = tokens.join(",");
+        WindowFilter {
+            mode: crate::core::rule::WindowFilterMode::Include,
+            process_name: Some(joined),
+        }
+        .matches(fg)
+    }
+
+    /// Indica se la regola opera in modalità compatibilità (per regola o per gruppo).
+    pub fn is_rule_compatibility_mode(&self, rule: &Rule) -> bool {
+        rule.compatibility_mode
+            || rule.effective_groups().iter().any(|group| {
+                self.settings
+                    .compatibility_groups
+                    .iter()
+                    .any(|cg| cg.trim() == group)
+            })
     }
 
     /// Indica se il gruppo indicato è attivo secondo `settings.active_groups`.

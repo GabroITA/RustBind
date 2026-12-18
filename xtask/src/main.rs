@@ -1,4 +1,5 @@
 mod locales;
+mod safety;
 mod sha256;
 mod win32;
 
@@ -14,6 +15,7 @@ enum TaskCommand {
     Help,
     Package(PackageArgs),
     Locales,
+    SafetyCheck,
     Install(InstallArgs),
     Uninstall(UninstallArgs),
 }
@@ -51,6 +53,8 @@ Comandi:
     --out-dir <DIR>     Directory di output (default: dist)
 
   locales     Rigenera le stringhe UI WiX (scripts/wix/*.wxi) dal generatore Rust in xtask/src/locales.rs
+
+  safety-check  Verifica API Win32 consentite e assenza di linguaggi di scripting nel repository
 
   install     Installa i 3 eseguibili per l'utente corrente (%LOCALAPPDATA%\\Programs\\RustBind) + Menu Start
     --source-dir <DIR>  Cartella sorgente dei binari (default: dist\\rustbind-<ver>-windows-x64 o target\\release)
@@ -105,6 +109,7 @@ where
             Ok(TaskCommand::Package(opts))
         }
         "locales" => Ok(TaskCommand::Locales),
+        "safety-check" => Ok(TaskCommand::SafetyCheck),
         "install" => {
             let mut opts = InstallArgs {
                 source_dir: None,
@@ -541,6 +546,7 @@ fn main() -> ExitCode {
         }
         TaskCommand::Package(ref args) => run_package(&repo, args),
         TaskCommand::Locales => run_locales(&repo),
+        TaskCommand::SafetyCheck => safety::run_safety_check(&repo),
         TaskCommand::Install(ref args) => run_install(&repo, args),
         TaskCommand::Uninstall(ref args) => run_uninstall(args),
     };
@@ -578,6 +584,10 @@ mod tests {
             }))
         );
         assert_eq!(parse_args(["xtask", "locales"]), Ok(TaskCommand::Locales));
+        assert_eq!(
+            parse_args(["xtask", "safety-check"]),
+            Ok(TaskCommand::SafetyCheck)
+        );
         assert_eq!(
             parse_args(["xtask", "install", "--force"]),
             Ok(TaskCommand::Install(InstallArgs {

@@ -23,6 +23,22 @@ pub fn count_action_events(action: &InputAction) -> usize {
     }
 }
 
+/// Calcola il numero totale di eventi di input generati da una sequenza di azioni.
+pub fn count_sequence_events(actions: &[InputAction]) -> usize {
+    actions.iter().map(count_action_events).sum()
+}
+
+/// Calcola la somma deterministica dei ritardi `Delay` in millisecondi di una sequenza.
+pub fn total_sequence_delay_ms(actions: &[InputAction]) -> u64 {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            InputAction::Delay { milliseconds } => Some(*milliseconds),
+            _ => None,
+        })
+        .sum()
+}
+
 /// Circuit breaker per la limitazione della velocità di invio di input sintetico (Rate Limiter).
 ///
 /// Funziona con una finestra temporale scorrevole (moving window) di 1 secondo esatto.

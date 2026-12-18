@@ -48,6 +48,9 @@ pub enum PlatformError {
     #[error("Esecuzione della sequenza di input annullata")]
     ExecutionCancelled,
 
+    #[error("Budget di sicurezza della regola superato")]
+    SafetyBudgetExceeded,
+
     #[error("Creazione della finestra di ascolto messaggi fallita: {0}")]
     WindowCreationFailed(String),
 

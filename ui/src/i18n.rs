@@ -293,6 +293,15 @@ impl Language {
                 (Some(l), None) => format!("Invalid TOML configuration at line {l}"),
                 _ => "Invalid TOML configuration".to_string(),
             },
+            (Self::English, ConfigError::TooManyExcludedProcesses { max, .. }) => {
+                format!("Global exclusion list has too many processes (max {max})")
+            }
+            (Self::English, ConfigError::DuplicateCompatibilityGroup(_)) => {
+                "Duplicate compatibility group in configuration".to_string()
+            }
+            (Self::English, ConfigError::InvalidRuleBudget { field, max, .. }) => {
+                format!("Invalid safety budget for '{field}' (allowed 1..={max})")
+            }
             (Self::English, other) => other.to_string(),
 
             (Self::Italian, other) => other.to_string(),
@@ -362,6 +371,15 @@ impl Language {
                 (Some(l), None) => format!("Configuration TOML invalide ligne {l}"),
                 _ => "Configuration TOML invalide".to_string(),
             },
+            (Self::French, ConfigError::TooManyExcludedProcesses { max, .. }) => {
+                format!("La liste d'exclusion globale contient trop de processus (max {max})")
+            }
+            (Self::French, ConfigError::DuplicateCompatibilityGroup(_)) => {
+                "Groupe de compatibilité en double dans la configuration".to_string()
+            }
+            (Self::French, ConfigError::InvalidRuleBudget { field, max, .. }) => {
+                format!("Budget de sécurité non valide pour '{field}' (autorisé 1..={max})")
+            }
             (Self::French, other) => other.to_string(),
 
             (Self::German, ConfigError::UnsupportedSchemaVersion { expected, found }) => {
@@ -430,6 +448,15 @@ impl Language {
                 (Some(l), None) => format!("Ungültige TOML-Konfiguration in Zeile {l}"),
                 _ => "Ungültige TOML-Konfiguration".to_string(),
             },
+            (Self::German, ConfigError::TooManyExcludedProcesses { max, .. }) => {
+                format!("Die globale Ausschlussliste enthält zu viele Prozesse (max. {max})")
+            }
+            (Self::German, ConfigError::DuplicateCompatibilityGroup(_)) => {
+                "Doppelte Kompatibilitätsgruppe in der Konfiguration".to_string()
+            }
+            (Self::German, ConfigError::InvalidRuleBudget { field, max, .. }) => {
+                format!("Ungültiges Sicherheitsbudget für '{field}' (erlaubt 1..={max})")
+            }
             (Self::German, other) => other.to_string(),
 
             (Self::Spanish, ConfigError::UnsupportedSchemaVersion { expected, found }) => {
@@ -499,6 +526,15 @@ impl Language {
                 (Some(l), None) => format!("Configuración TOML no válida en línea {l}"),
                 _ => "Configuración TOML no válida".to_string(),
             },
+            (Self::Spanish, ConfigError::TooManyExcludedProcesses { max, .. }) => {
+                format!("La lista de exclusión global contiene demasiados procesos (máx. {max})")
+            }
+            (Self::Spanish, ConfigError::DuplicateCompatibilityGroup(_)) => {
+                "Grupo de compatibilidad duplicado en la configuración".to_string()
+            }
+            (Self::Spanish, ConfigError::InvalidRuleBudget { field, max, .. }) => {
+                format!("Presupuesto de seguridad no válido para '{field}' (permitido 1..={max})")
+            }
             (Self::Spanish, other) => other.to_string(),
         }
     }
@@ -542,6 +578,9 @@ impl Language {
             (Self::English, SkippedRuleReason::ShadowedByEarlierRule) => {
                 "Shadowed by an earlier active rule with the same trigger"
             }
+            (Self::English, SkippedRuleReason::GloballyExcludedProcess) => {
+                "Globally excluded process (foreground window)"
+            }
 
             (Self::Italian, SkippedRuleReason::OsAlreadyRegistered) => {
                 "Scorciatoia già occupata in Windows da un'altra applicazione"
@@ -554,6 +593,9 @@ impl Language {
             }
             (Self::Italian, SkippedRuleReason::ShadowedByEarlierRule) => {
                 "Oscurata da una regola attiva precedente con lo stesso trigger"
+            }
+            (Self::Italian, SkippedRuleReason::GloballyExcludedProcess) => {
+                "Processo escluso globalmente (finestra in primo piano)"
             }
 
             (Self::French, SkippedRuleReason::OsAlreadyRegistered) => {
@@ -568,6 +610,9 @@ impl Language {
             (Self::French, SkippedRuleReason::ShadowedByEarlierRule) => {
                 "Masquée par une règle active précédente avec le même déclencheur"
             }
+            (Self::French, SkippedRuleReason::GloballyExcludedProcess) => {
+                "Processus exclu globalement (fenêtre au premier plan)"
+            }
 
             (Self::German, SkippedRuleReason::OsAlreadyRegistered) => {
                 "Tastenkombination wird in Windows bereits von einer anderen App belegt"
@@ -581,6 +626,9 @@ impl Language {
             (Self::German, SkippedRuleReason::ShadowedByEarlierRule) => {
                 "Verdeckt durch eine frühere aktive Regel mit demselben Auslöser"
             }
+            (Self::German, SkippedRuleReason::GloballyExcludedProcess) => {
+                "Global ausgeschlossener Prozess (Vordergrundfenster)"
+            }
 
             (Self::Spanish, SkippedRuleReason::OsAlreadyRegistered) => {
                 "Atajo ya ocupado en Windows por otra aplicación"
@@ -593,6 +641,9 @@ impl Language {
             }
             (Self::Spanish, SkippedRuleReason::ShadowedByEarlierRule) => {
                 "Ocultada por una regla activa anterior con el mismo disparador"
+            }
+            (Self::Spanish, SkippedRuleReason::GloballyExcludedProcess) => {
+                "Proceso excluido globalmente (ventana en primer plano)"
             }
         }
     }
@@ -1118,6 +1169,16 @@ pub struct UiStrings {
     pub btn_record_trigger: &'static str,
     pub btn_record_actions: &'static str,
     pub checkbox_wait_release: &'static str,
+    pub section_global_exclusions: &'static str,
+    pub label_excluded_processes: &'static str,
+    pub btn_add_process: &'static str,
+    pub btn_remove_process: &'static str,
+    pub checkbox_rule_compatibility: &'static str,
+    pub label_safety_budget: &'static str,
+    pub budget_max_duration: &'static str,
+    pub budget_max_events: &'static str,
+    pub budget_max_delay: &'static str,
+    pub checkbox_group_compatibility: &'static str,
     pub label_context: &'static str,
     pub context_mode_global: &'static str,
     pub rule_context_inherit: &'static str,
@@ -1369,6 +1430,17 @@ const EN: UiStrings = UiStrings {
     btn_record_trigger: "Record",
     btn_record_actions: "Record",
     checkbox_wait_release: "Wait for trigger keys release before running",
+    section_global_exclusions: "Global process exclusions",
+    label_excluded_processes: "Never activate rules in these processes (.exe):",
+    btn_add_process: "Add process",
+    btn_remove_process: "Remove",
+    checkbox_rule_compatibility: "Compatibility mode (no automatic modifier variants or extra modifier input)",
+    label_safety_budget: "Safety budget:",
+    budget_max_duration: "Max duration (ms)",
+    budget_max_events: "Max events",
+    budget_max_delay: "Max total delay (ms)",
+    checkbox_group_compatibility: "Compatibility mode",
+
     label_context: "Context:",
     context_mode_global: "Everywhere (global)",
     rule_context_inherit: "Everywhere / inherit from groups",
@@ -1613,6 +1685,17 @@ const IT: UiStrings = UiStrings {
     btn_record_trigger: "Registra",
     btn_record_actions: "Registra",
     checkbox_wait_release: "Attendi il rilascio dei tasti prima di eseguire il trigger",
+    section_global_exclusions: "Esclusioni globali processi",
+    label_excluded_processes: "Non attivare mai le regole in questi processi (.exe):",
+    btn_add_process: "Aggiungi processo",
+    btn_remove_process: "Rimuovi",
+    checkbox_rule_compatibility: "Modalità compatibilità (nessuna variante automatica o input extra sui modificatori)",
+    label_safety_budget: "Budget di sicurezza:",
+    budget_max_duration: "Durata max (ms)",
+    budget_max_events: "Eventi max",
+    budget_max_delay: "Ritardo totale max (ms)",
+    checkbox_group_compatibility: "Modalità compatibilità",
+
     label_context: "Contesto:",
     context_mode_global: "Ovunque (globale)",
     rule_context_inherit: "Ovunque / eredita dai gruppi",
@@ -1857,6 +1940,17 @@ const FR: UiStrings = UiStrings {
     btn_record_trigger: "Enregistrer",
     btn_record_actions: "Enregistrer",
     checkbox_wait_release: "Attendre le relâchement des touches avant d'exécuter",
+    section_global_exclusions: "Exclusions globales de processus",
+    label_excluded_processes: "Ne jamais activer les règles dans ces processus (.exe) :",
+    btn_add_process: "Ajouter un processus",
+    btn_remove_process: "Retirer",
+    checkbox_rule_compatibility: "Mode compatibilité (aucune variante automatique ni entrée supplémentaire de modificateurs)",
+    label_safety_budget: "Budget de sécurité :",
+    budget_max_duration: "Durée max (ms)",
+    budget_max_events: "Événements max",
+    budget_max_delay: "Délai total max (ms)",
+    checkbox_group_compatibility: "Mode compatibilité",
+
     label_context: "Contexte :",
     context_mode_global: "Partout (global)",
     rule_context_inherit: "Partout / hériter des groupes",
@@ -2101,6 +2195,17 @@ const DE: UiStrings = UiStrings {
     btn_record_trigger: "Aufnehmen",
     btn_record_actions: "Aufnehmen",
     checkbox_wait_release: "Vor Ausführung auf Loslassen der Auslösertasten warten",
+    section_global_exclusions: "Globale Prozessausschlüsse",
+    label_excluded_processes: "Regeln nie in diesen Prozessen aktivieren (.exe):",
+    btn_add_process: "Prozess hinzufügen",
+    btn_remove_process: "Entfernen",
+    checkbox_rule_compatibility: "Kompatibilitätsmodus (keine automatischen Modifikatorvarianten oder zusätzliche Eingaben)",
+    label_safety_budget: "Sicherheitsbudget:",
+    budget_max_duration: "Max. Dauer (ms)",
+    budget_max_events: "Max. Ereignisse",
+    budget_max_delay: "Max. Gesamtverzögerung (ms)",
+    checkbox_group_compatibility: "Kompatibilitätsmodus",
+
     label_context: "Kontext:",
     context_mode_global: "Überall (global)",
     rule_context_inherit: "Überall / von Gruppen erben",
@@ -2345,6 +2450,17 @@ const ES: UiStrings = UiStrings {
     btn_record_trigger: "Grabar",
     btn_record_actions: "Grabar",
     checkbox_wait_release: "Esperar a soltar las teclas antes de ejecutar",
+    section_global_exclusions: "Exclusiones globales de procesos",
+    label_excluded_processes: "No activar nunca reglas en estos procesos (.exe):",
+    btn_add_process: "Añadir proceso",
+    btn_remove_process: "Quitar",
+    checkbox_rule_compatibility: "Modo compatibilidad (sin variantes automáticas ni entrada extra de modificadores)",
+    label_safety_budget: "Presupuesto de seguridad:",
+    budget_max_duration: "Duración máx. (ms)",
+    budget_max_events: "Eventos máx.",
+    budget_max_delay: "Retardo total máx. (ms)",
+    checkbox_group_compatibility: "Modo compatibilidad",
+
     label_context: "Contexto:",
     context_mode_global: "En todas partes (global)",
     rule_context_inherit: "En todas partes / heredar de grupos",

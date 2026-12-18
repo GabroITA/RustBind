@@ -11,11 +11,15 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::core::MAX_ACTIONS_PER_SEQUENCE;
     use crate::core::action::InputAction;
     use crate::core::binding::KeyBinding;
     use crate::core::key::VirtualKey;
     use crate::core::rule::{Rule, Trigger};
+    use crate::core::{
+        MAX_ACTIONS_PER_SEQUENCE, MAX_EXCLUDED_PROCESSES, MAX_GROUPS_PER_CONFIG,
+        MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS,
+        MAX_WINDOW_FILTER_LEN,
+    };
 
     #[test]
     fn test_valid_config_roundtrip() {
@@ -291,6 +295,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -323,6 +331,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -355,6 +367,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -376,6 +392,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -397,6 +417,8 @@ binding = "Ctrl+1"
                 resume_hotkey: None,
                 max_events_per_second: 0,
                 active_groups: Vec::new(),
+                excluded_processes: Vec::new(),
+                compatibility_groups: Vec::new(),
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -411,6 +433,8 @@ binding = "Ctrl+1"
                 resume_hotkey: None,
                 max_events_per_second: 101,
                 active_groups: Vec::new(),
+                excluded_processes: Vec::new(),
+                compatibility_groups: Vec::new(),
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -520,6 +544,8 @@ binding = "Ctrl+1"
                 resume_hotkey: None,
                 max_events_per_second: 9999,
                 active_groups: Vec::new(),
+                excluded_processes: Vec::new(),
+                compatibility_groups: Vec::new(),
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -554,6 +580,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -595,6 +625,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
@@ -667,6 +701,8 @@ binding = "Ctrl+1"
                 resume_hotkey: None,
                 max_events_per_second: max_events,
                 active_groups: Vec::new(),
+                excluded_processes: Vec::new(),
+                compatibility_groups: Vec::new(),
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -676,6 +712,10 @@ binding = "Ctrl+1"
                 groups: crate::core::rule::default_rule_groups(),
                 enabled: true,
                 wait_for_modifier_release: false,
+                max_duration_ms: None,
+                max_events: None,
+                max_total_delay_ms: None,
+                compatibility_mode: false,
                 window_filter: None,
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+Alt+S").unwrap(),
@@ -1128,6 +1168,221 @@ key = "A"
         let loaded = ConfigManager::load_from_str(toml).unwrap();
         assert_eq!(loaded.groups, vec!["coding".to_string()]);
         assert_eq!(loaded.settings.active_groups, vec!["default".to_string()]);
+    }
+
+    #[test]
+    fn test_global_process_exclusions_validation_and_matching() {
+        use crate::core::rule::ForegroundWindow;
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.settings.excluded_processes =
+            vec!["code.exe".to_string(), "game.exe, Steam.exe".to_string()];
+        assert!(ConfigManager::validate(&cfg).is_ok());
+        assert!(cfg.is_process_globally_excluded(&ForegroundWindow {
+            process_name: Some("CODE.EXE".to_string()),
+        }));
+        assert!(cfg.is_process_globally_excluded(&ForegroundWindow {
+            process_name: Some("steam.exe".to_string()),
+        }));
+        assert!(!cfg.is_process_globally_excluded(&ForegroundWindow {
+            process_name: Some("notepad.exe".to_string()),
+        }));
+        assert!(!cfg.is_process_globally_excluded(&ForegroundWindow { process_name: None }));
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.excluded_processes = vec!["C:\\Windows\\code.exe".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::InvalidProcessNameFilter)
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.excluded_processes = vec!["  ".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::EmptyWindowFilter)
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.excluded_processes = vec![" , ".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::EmptyWindowFilter)
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.excluded_processes = vec!["a".repeat(MAX_WINDOW_FILTER_LEN + 1)];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::WindowFilterTooLong {
+                max: MAX_WINDOW_FILTER_LEN
+            })
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.excluded_processes = vec!["a.exe".to_string(); MAX_EXCLUDED_PROCESSES + 1];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::TooManyExcludedProcesses {
+                count: MAX_EXCLUDED_PROCESSES + 1,
+                max: MAX_EXCLUDED_PROCESSES,
+            })
+        );
+    }
+
+    #[test]
+    fn test_rule_safety_budget_validation_and_serialization_defaults() {
+        let mut cfg = make_sample_valid_config(100);
+        cfg.rules[0].max_duration_ms = Some(1);
+        cfg.rules[0].max_events = Some(1);
+        cfg.rules[0].max_total_delay_ms = Some(1);
+        cfg.rules[0].compatibility_mode = true;
+        assert!(ConfigManager::validate(&cfg).is_ok());
+        let serialized = toml::to_string(&cfg).unwrap();
+        let loaded = ConfigManager::load_from_str(&serialized).unwrap();
+        assert_eq!(loaded.rules[0].max_duration_ms, Some(1));
+        assert_eq!(loaded.rules[0].max_events, Some(1));
+        assert_eq!(loaded.rules[0].max_total_delay_ms, Some(1));
+        assert!(loaded.rules[0].compatibility_mode);
+
+        let defaults = ConfigManager::load_from_str(
+            r#"
+schema_version = 1
+
+[settings]
+
+[[rules]]
+id = "r1"
+name = "R1"
+enabled = true
+groups = ["default"]
+
+[rules.trigger]
+type = "hotkey"
+binding = "Ctrl+1"
+
+[[rules.actions]]
+type = "key_click"
+key = "A"
+"#,
+        )
+        .unwrap();
+        assert!(defaults.settings.excluded_processes.is_empty());
+        assert!(defaults.settings.compatibility_groups.is_empty());
+        assert_eq!(defaults.rules[0].max_duration_ms, None);
+        assert_eq!(defaults.rules[0].max_events, None);
+        assert_eq!(defaults.rules[0].max_total_delay_ms, None);
+        assert!(!defaults.rules[0].compatibility_mode);
+
+        let cases = [
+            (
+                Some(0u64),
+                None,
+                None,
+                ConfigError::InvalidRuleBudget {
+                    rule_id: "sample".to_string(),
+                    field: "max_duration_ms",
+                    max: MAX_RULE_DURATION_BUDGET_MS,
+                },
+            ),
+            (
+                Some(MAX_RULE_DURATION_BUDGET_MS + 1),
+                None,
+                None,
+                ConfigError::InvalidRuleBudget {
+                    rule_id: "sample".to_string(),
+                    field: "max_duration_ms",
+                    max: MAX_RULE_DURATION_BUDGET_MS,
+                },
+            ),
+            (
+                None,
+                Some(0u32),
+                None,
+                ConfigError::InvalidRuleBudget {
+                    rule_id: "sample".to_string(),
+                    field: "max_events",
+                    max: MAX_RULE_EVENTS_BUDGET as u64,
+                },
+            ),
+            (
+                None,
+                Some(MAX_RULE_EVENTS_BUDGET + 1),
+                None,
+                ConfigError::InvalidRuleBudget {
+                    rule_id: "sample".to_string(),
+                    field: "max_events",
+                    max: MAX_RULE_EVENTS_BUDGET as u64,
+                },
+            ),
+            (
+                None,
+                None,
+                Some(0u64),
+                ConfigError::InvalidRuleBudget {
+                    rule_id: "sample".to_string(),
+                    field: "max_total_delay_ms",
+                    max: MAX_RULE_TOTAL_DELAY_BUDGET_MS,
+                },
+            ),
+            (
+                None,
+                None,
+                Some(MAX_RULE_TOTAL_DELAY_BUDGET_MS + 1),
+                ConfigError::InvalidRuleBudget {
+                    rule_id: "sample".to_string(),
+                    field: "max_total_delay_ms",
+                    max: MAX_RULE_TOTAL_DELAY_BUDGET_MS,
+                },
+            ),
+        ];
+        for (duration, events, delay, expected) in cases {
+            let mut bad = make_sample_valid_config(100);
+            bad.rules[0].max_duration_ms = duration;
+            bad.rules[0].max_events = events;
+            bad.rules[0].max_total_delay_ms = delay;
+            assert_eq!(ConfigManager::validate(&bad), Err(expected));
+        }
+    }
+
+    #[test]
+    fn test_compatibility_groups_validation_and_resolution() {
+        let mut cfg = make_sample_valid_config(100);
+        cfg.rules[0].groups = vec!["coding".to_string()];
+        cfg.settings.compatibility_groups = vec!["coding".to_string()];
+        assert!(ConfigManager::validate(&cfg).is_ok());
+        assert!(cfg.is_rule_compatibility_mode(&cfg.rules[0]));
+
+        cfg.settings.compatibility_groups = vec!["other".to_string()];
+        assert!(!cfg.is_rule_compatibility_mode(&cfg.rules[0]));
+        cfg.rules[0].compatibility_mode = true;
+        assert!(cfg.is_rule_compatibility_mode(&cfg.rules[0]));
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.compatibility_groups = vec!["coding".to_string(), " coding ".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::DuplicateCompatibilityGroup(
+                "coding".to_string()
+            ))
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.compatibility_groups = vec!["bad group".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::InvalidRuleGroup)
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.compatibility_groups = vec!["g".to_string(); MAX_GROUPS_PER_CONFIG + 1];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::TooManyGroups {
+                count: MAX_GROUPS_PER_CONFIG + 1,
+                max: MAX_GROUPS_PER_CONFIG,
+            })
+        );
     }
 
     #[test]

@@ -156,6 +156,7 @@ where
     active_contextual_rule_ids: Vec<String>,
     skipped_rules_by_id: HashMap<String, SkippedRuleReason>,
     resume_hotkey_failed: bool,
+    global_exclusion_active: bool,
 }
 
 impl<H, C> EngineRunner<H, C>
@@ -207,6 +208,7 @@ where
             active_contextual_rule_ids: Vec::new(),
             skipped_rules_by_id: HashMap::new(),
             resume_hotkey_failed: false,
+            global_exclusion_active: false,
         };
 
         runner.apply_config(config_result);
@@ -225,6 +227,7 @@ where
         self.active_contextual_rule_ids.clear();
         self.skipped_rules_by_id.clear();
         self.resume_hotkey_failed = false;
+        self.global_exclusion_active = false;
 
         match config_result {
             Err(err) => {
@@ -302,6 +305,9 @@ where
         if self.state().is_error() {
             return false;
         }
+        if !config.settings.excluded_processes.is_empty() {
+            return true;
+        }
         config.rules.iter().any(|rule| {
             rule.enabled
                 && Self::rule_in_active_groups(config, rule)
@@ -327,6 +333,27 @@ where
         let Some(config) = self.active_config.clone() else {
             return;
         };
+
+        if config.is_process_globally_excluded(&self.current_foreground) {
+            let ids: Vec<HotkeyId> = self.rules_by_hotkey.keys().copied().collect();
+            for id in ids {
+                let _ = self.hotkey_manager.unregister(id);
+            }
+            self.rules_by_hotkey.clear();
+            self.skipped_rules_by_id.clear();
+            for rule in &config.rules {
+                if rule.enabled && Self::rule_in_active_groups(&config, rule) {
+                    self.skipped_rules_by_id
+                        .insert(rule.id.clone(), SkippedRuleReason::GloballyExcludedProcess);
+                }
+            }
+            self.active_contextual_rule_ids.clear();
+            self.active_rules_count.store(0, Ordering::SeqCst);
+            self.global_exclusion_active = true;
+            return;
+        }
+        let force = force || self.global_exclusion_active;
+        self.global_exclusion_active = false;
 
         let eligible_contextual_ids: Vec<String> = config
             .rules
@@ -439,6 +466,9 @@ where
         }
 
         for (rule, base_binding, contextual) in registered_primary_rules {
+            if config.is_rule_compatibility_mode(&rule) {
+                continue;
+            }
             for variant in passthrough_hotkey_variants(&base_binding) {
                 if !claimed_bindings.insert(variant) {
                     continue;
@@ -533,6 +563,16 @@ where
             );
             return;
         }
+        if self
+            .active_config
+            .as_deref()
+            .is_some_and(|cfg| cfg.is_process_globally_excluded(&self.current_foreground))
+        {
+            tracing::debug!(
+                "Trigger ignorato: processo corrente nella lista di esclusione globale"
+            );
+            return;
+        }
 
         // 3. Dispatch della sequenza associata
         if let Some(entry) = self.rules_by_hotkey.get(&id) {
@@ -547,12 +587,20 @@ where
             let trigger_modifiers = match &rule.trigger {
                 Trigger::Hotkey { binding } => binding.modifiers,
             };
+            let compatibility_mode = self
+                .active_config
+                .as_deref()
+                .is_some_and(|cfg| cfg.is_rule_compatibility_mode(rule));
 
             let request = ExecutionRequest {
                 rule_id: rule.id.clone(),
                 actions: rule.actions.clone(),
                 trigger_modifiers,
                 wait_for_modifier_release: rule.wait_for_modifier_release,
+                max_duration_ms: rule.max_duration_ms,
+                max_events: rule.max_events,
+                max_total_delay_ms: rule.max_total_delay_ms,
+                compatibility_mode,
             };
 
             let accepted = self.executor.trigger(request);

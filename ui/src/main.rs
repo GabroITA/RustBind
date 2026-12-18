@@ -22,8 +22,10 @@ use rustbind::core::key::VirtualKey;
 use rustbind::core::modifiers::Modifiers;
 use rustbind::core::rule::{Rule, Trigger, WindowFilter, WindowFilterMode, default_rule_group};
 use rustbind::core::{
-    MAX_ACTIONS_PER_SEQUENCE, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND, MAX_MOUSE_MOVE_DELTA,
-    MAX_MOUSE_SCROLL_STEPS, MAX_SEND_TEXT_LENGTH, MIN_DELAY_MS, MIN_EVENTS_PER_SECOND,
+    MAX_ACTIONS_PER_SEQUENCE, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND, MAX_EXCLUDED_PROCESSES,
+    MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS, MAX_RULE_DURATION_BUDGET_MS,
+    MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS, MAX_SEND_TEXT_LENGTH, MIN_DELAY_MS,
+    MIN_EVENTS_PER_SECOND,
 };
 use rustbind::engine::state::{
     DaemonRuntimeDiagnostics, SkippedRuleReason, default_runtime_diagnostics_path,
@@ -1886,6 +1888,53 @@ impl RustBindUiApp {
 
                 ui.add_space(4.0);
                 ui.checkbox(&mut rule.wait_for_modifier_release, s.checkbox_wait_release);
+                ui.checkbox(&mut rule.compatibility_mode, s.checkbox_rule_compatibility);
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(s.label_safety_budget);
+
+                    let mut duration_enabled = rule.max_duration_ms.is_some();
+                    if ui
+                        .checkbox(&mut duration_enabled, s.budget_max_duration)
+                        .changed()
+                    {
+                        rule.max_duration_ms = duration_enabled.then_some(10_000);
+                    }
+                    if let Some(value) = &mut rule.max_duration_ms {
+                        ui.add(
+                            egui::DragValue::new(value)
+                                .range(1..=MAX_RULE_DURATION_BUDGET_MS)
+                                .speed(100.0),
+                        );
+                    }
+
+                    let mut events_enabled = rule.max_events.is_some();
+                    if ui.checkbox(&mut events_enabled, s.budget_max_events).changed() {
+                        rule.max_events = events_enabled.then_some(100);
+                    }
+                    if let Some(value) = &mut rule.max_events {
+                        ui.add(
+                            egui::DragValue::new(value)
+                                .range(1..=MAX_RULE_EVENTS_BUDGET)
+                                .speed(1.0),
+                        );
+                    }
+
+                    let mut delay_enabled = rule.max_total_delay_ms.is_some();
+                    if ui
+                        .checkbox(&mut delay_enabled, s.budget_max_delay)
+                        .changed()
+                    {
+                        rule.max_total_delay_ms = delay_enabled.then_some(10_000);
+                    }
+                    if let Some(value) = &mut rule.max_total_delay_ms {
+                        ui.add(
+                            egui::DragValue::new(value)
+                                .range(1..=MAX_RULE_TOTAL_DELAY_BUDGET_MS)
+                                .speed(100.0),
+                        );
+                    }
+                });
 
                 if let Some(reason) = daemon_skipped_by_id.get(&rule.id) {
                     ui.add_space(4.0);
@@ -2894,6 +2943,33 @@ impl RustBindUiApp {
                         });
                     }
                 }
+                if !is_default_group {
+                    let mut compat = app
+                        .editor
+                        .draft
+                        .settings
+                        .compatibility_groups
+                        .iter()
+                        .any(|g| g.trim() == target_group);
+                    if ui
+                        .checkbox(&mut compat, s.checkbox_group_compatibility)
+                        .changed()
+                    {
+                        if compat {
+                            app.editor
+                                .draft
+                                .settings
+                                .compatibility_groups
+                                .push(target_group.clone());
+                        } else {
+                            app.editor
+                                .draft
+                                .settings
+                                .compatibility_groups
+                                .retain(|g| g.trim() != target_group);
+                        }
+                    }
+                }
                 ui.add_space(6.0);
 
                 let dual_avail_w = ui.available_width();
@@ -3696,6 +3772,8 @@ impl RustBindUiApp {
                     self.render_general_settings(ui);
                     ui.add_space(6.0);
                     self.render_startup_groups_section(ui);
+                    ui.add_space(6.0);
+                    self.render_global_exclusions_section(ui);
                 }
 
                 render_section_divider(ui);
@@ -4429,6 +4507,36 @@ impl RustBindUiApp {
         if fallback_toast {
             self.show_toast(false, s.toast_fallback_default);
         }
+    }
+
+    fn render_global_exclusions_section(&mut self, ui: &mut egui::Ui) {
+        let s = self.lang().s();
+        section_frame().show(ui, |ui| {
+            ui.strong(s.section_global_exclusions);
+            ui.add_space(4.0);
+            ui.label(s.label_excluded_processes);
+            let mut remove_idx: Option<usize> = None;
+            let entries = &mut self.editor.draft.settings.excluded_processes;
+            for (idx, entry) in entries.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(entry)
+                            .desired_width(240.0)
+                            .hint_text(s.process_exe_hint),
+                    );
+                    if ui.button(s.btn_remove_process).clicked() {
+                        remove_idx = Some(idx);
+                    }
+                });
+            }
+            if let Some(idx) = remove_idx {
+                entries.remove(idx);
+            }
+            if entries.len() < MAX_EXCLUDED_PROCESSES && ui.button(s.btn_add_process).clicked() {
+                entries.push(String::new());
+            }
+            ui.small(s.process_exe_hint);
+        });
     }
 
     fn render_security_tab(&mut self, ui: &mut egui::Ui) {

@@ -12,8 +12,10 @@ use crate::config::schema::Config;
 use crate::core::action::InputAction;
 use crate::core::{
     CURRENT_SCHEMA_VERSION, MAX_ACTIONS_PER_SEQUENCE, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND,
-    MAX_GROUPS_PER_CONFIG, MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS, MAX_RULES_PER_CONFIG,
-    MAX_SEND_TEXT_LENGTH, MAX_WINDOW_FILTER_LEN, MIN_DELAY_MS, MIN_EVENTS_PER_SECOND,
+    MAX_EXCLUDED_PROCESSES, MAX_GROUPS_PER_CONFIG, MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS,
+    MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS,
+    MAX_RULES_PER_CONFIG, MAX_SEND_TEXT_LENGTH, MAX_WINDOW_FILTER_LEN, MIN_DELAY_MS,
+    MIN_EVENTS_PER_SECOND,
 };
 
 static TMP_FILE_COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -150,6 +152,52 @@ impl ConfigManager {
                 max: MAX_GROUPS_PER_CONFIG,
             });
         }
+        if config.settings.excluded_processes.len() > MAX_EXCLUDED_PROCESSES {
+            return Err(ConfigError::TooManyExcludedProcesses {
+                count: config.settings.excluded_processes.len(),
+                max: MAX_EXCLUDED_PROCESSES,
+            });
+        }
+        for raw in &config.settings.excluded_processes {
+            if raw.trim().is_empty() {
+                return Err(ConfigError::EmptyWindowFilter);
+            }
+            if raw.chars().count() > MAX_WINDOW_FILTER_LEN {
+                return Err(ConfigError::WindowFilterTooLong {
+                    max: MAX_WINDOW_FILTER_LEN,
+                });
+            }
+            if raw.contains('\\') || raw.contains('/') || raw.contains('\0') {
+                return Err(ConfigError::InvalidProcessNameFilter);
+            }
+            if raw
+                .split(',')
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .count()
+                == 0
+            {
+                return Err(ConfigError::EmptyWindowFilter);
+            }
+        }
+        let mut seen_compat_groups: HashSet<String> = HashSet::new();
+        if config.settings.compatibility_groups.len() > MAX_GROUPS_PER_CONFIG {
+            return Err(ConfigError::TooManyGroups {
+                count: config.settings.compatibility_groups.len(),
+                max: MAX_GROUPS_PER_CONFIG,
+            });
+        }
+        for group in &config.settings.compatibility_groups {
+            let trimmed = group.trim();
+            if !is_valid_ascii_identifier(trimmed) {
+                return Err(ConfigError::InvalidRuleGroup);
+            }
+            if !seen_compat_groups.insert(trimmed.to_string()) {
+                return Err(ConfigError::DuplicateCompatibilityGroup(
+                    trimmed.to_string(),
+                ));
+            }
+        }
         let mut declared_groups: HashSet<String> = HashSet::new();
         for group in &config.groups {
             let trimmed = group.trim();
@@ -187,6 +235,34 @@ impl ConfigManager {
             let id = rule.id.trim();
             if !is_valid_ascii_identifier(id) {
                 return Err(ConfigError::InvalidRuleId);
+            }
+
+            if let Some(max_duration) = rule.max_duration_ms
+                && (max_duration == 0 || max_duration > MAX_RULE_DURATION_BUDGET_MS)
+            {
+                return Err(ConfigError::InvalidRuleBudget {
+                    rule_id: rule.id.clone(),
+                    field: "max_duration_ms",
+                    max: MAX_RULE_DURATION_BUDGET_MS,
+                });
+            }
+            if let Some(max_events) = rule.max_events
+                && (max_events == 0 || max_events > MAX_RULE_EVENTS_BUDGET)
+            {
+                return Err(ConfigError::InvalidRuleBudget {
+                    rule_id: rule.id.clone(),
+                    field: "max_events",
+                    max: MAX_RULE_EVENTS_BUDGET as u64,
+                });
+            }
+            if let Some(max_delay) = rule.max_total_delay_ms
+                && (max_delay == 0 || max_delay > MAX_RULE_TOTAL_DELAY_BUDGET_MS)
+            {
+                return Err(ConfigError::InvalidRuleBudget {
+                    rule_id: rule.id.clone(),
+                    field: "max_total_delay_ms",
+                    max: MAX_RULE_TOTAL_DELAY_BUDGET_MS,
+                });
             }
 
             let name = rule.name.trim();

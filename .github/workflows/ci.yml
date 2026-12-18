@@ -35,6 +35,9 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace
 
+      - name: Safety check (Win32 API consentite, nessun linguaggio di scripting)
+        run: cargo xtask safety-check
+
       - name: Security audit
         run: |
           cargo install cargo-audit --locked

@@ -779,6 +779,10 @@ impl EditorState {
             groups: default_rule_groups(),
             enabled: true,
             wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
             window_filter: None,
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::new(
@@ -811,6 +815,10 @@ impl EditorState {
             groups: source.groups,
             enabled: source.enabled,
             wait_for_modifier_release: source.wait_for_modifier_release,
+            max_duration_ms: source.max_duration_ms,
+            max_events: source.max_events,
+            max_total_delay_ms: source.max_total_delay_ms,
+            compatibility_mode: source.compatibility_mode,
             window_filter: source.window_filter,
             trigger: source.trigger,
             actions: source.actions,
@@ -2278,5 +2286,25 @@ key = "B"
         // Eliminazione gruppo rimuove anche il filtro associato
         editor.delete_group("browsers").unwrap();
         assert!(!editor.draft.group_filters.contains_key("browsers"));
+    }
+
+    #[test]
+    fn test_editor_new_and_duplicated_rule_copy_safety_fields() {
+        let mut editor = EditorState::from_path(None, None);
+        let idx = editor.add_rule();
+        assert_eq!(editor.draft.rules[idx].max_duration_ms, None);
+        assert_eq!(editor.draft.rules[idx].max_events, None);
+        assert_eq!(editor.draft.rules[idx].max_total_delay_ms, None);
+        assert!(!editor.draft.rules[idx].compatibility_mode);
+
+        editor.draft.rules[idx].max_duration_ms = Some(500);
+        editor.draft.rules[idx].max_events = Some(20);
+        editor.draft.rules[idx].max_total_delay_ms = Some(250);
+        editor.draft.rules[idx].compatibility_mode = true;
+        let dup = editor.duplicate_rule(idx).unwrap();
+        assert_eq!(editor.draft.rules[dup].max_duration_ms, Some(500));
+        assert_eq!(editor.draft.rules[dup].max_events, Some(20));
+        assert_eq!(editor.draft.rules[dup].max_total_delay_ms, Some(250));
+        assert!(editor.draft.rules[dup].compatibility_mode);
     }
 }

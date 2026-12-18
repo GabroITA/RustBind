@@ -51,6 +51,8 @@ pub enum SkippedRuleReason {
     ConflictsWithSystemHotkey,
     /// Oscurata da una regola precedente con trigger e contesto sovrapposti.
     ShadowedByEarlierRule,
+    /// Processo in primo piano presente nella lista di esclusione globale.
+    GloballyExcludedProcess,
 }
 
 impl SkippedRuleReason {
@@ -60,6 +62,7 @@ impl SkippedRuleReason {
             Self::OsRegistrationFailed => "os_registration_failed",
             Self::ConflictsWithSystemHotkey => "system_hotkey_conflict",
             Self::ShadowedByEarlierRule => "shadowed_rule",
+            Self::GloballyExcludedProcess => "globally_excluded_process",
         }
     }
 
@@ -69,6 +72,7 @@ impl SkippedRuleReason {
             "os_registration_failed" => Some(Self::OsRegistrationFailed),
             "system_hotkey_conflict" => Some(Self::ConflictsWithSystemHotkey),
             "shadowed_rule" => Some(Self::ShadowedByEarlierRule),
+            "globally_excluded_process" => Some(Self::GloballyExcludedProcess),
             _ => None,
         }
     }
@@ -220,5 +224,15 @@ mod tests {
         remove_runtime_diagnostics(&path);
         assert!(!path.exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_skipped_reason_globally_excluded_roundtrip() {
+        let reason = SkippedRuleReason::GloballyExcludedProcess;
+        assert_eq!(reason.code(), "globally_excluded_process");
+        assert_eq!(
+            SkippedRuleReason::from_code("globally_excluded_process"),
+            Some(SkippedRuleReason::GloballyExcludedProcess)
+        );
     }
 }
