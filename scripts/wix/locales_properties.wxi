@@ -1,0 +1,67 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<!-- Generato da scripts/wix/gen_locales.mjs. Stringhe UI predefinite in inglese; language_events.wxi applica la lingua scelta. -->
+    <Property Id="STRSETUPTITLE" Value="RustBind Setup" />
+    <Property Id="STRNEXT" Value="Next &gt;" />
+    <Property Id="STRBACK" Value="&lt; Back" />
+    <Property Id="STRCANCEL" Value="Cancel" />
+    <Property Id="STRFINISH" Value="Finish" />
+    <Property Id="STRINSTALL" Value="Install" />
+    <Property Id="STRREPAIR" Value="Repair" />
+    <Property Id="STRREMOVE" Value="Remove" />
+    <Property Id="STRBROWSE" Value="Browse..." />
+    <Property Id="STRRETRY" Value="Retry" />
+    <Property Id="STRIGNORE" Value="Ignore" />
+    <Property Id="STREXIT" Value="Exit" />
+    <Property Id="STRYES" Value="Yes" />
+    <Property Id="STRNO" Value="No" />
+    <Property Id="STRABORT" Value="Abort" />
+    <Property Id="STRWELCOMEHEADING" Value="Welcome to RustBind" />
+    <Property Id="STRWELCOMEBODY" Value="RustBind assigns global hotkeys to keyboard, text, and mouse actions. It runs in the system tray and keeps your configuration in your user profile. Click Next to continue." />
+    <Property Id="STRWELCOMENOTE" Value="Installs for your Windows account only — no administrator rights needed. MIT License (LICENSE.txt is installed with the program)." />
+    <Property Id="STRINSTALLDIRHEADING" Value="Choose the installation folder" />
+    <Property Id="STRINSTALLDIRBODY" Value="RustBind will be installed in the folder below for your account. Type a different path or click Browse to choose another folder." />
+    <Property Id="STROPTIONSHEADING" Value="Choose your options" />
+    <Property Id="STROPTIONSBODY" Value="Select the extras you want, then click Next." />
+    <Property Id="STRDESKTOPSHORTCUT" Value="Create a Desktop shortcut" />
+    <Property Id="STRAUTOSTART" Value="Start RustBind automatically when I sign in to Windows" />
+    <Property Id="STRADDTOPATH" Value="Add RustBind to my user PATH so rustbindctl works in any terminal" />
+    <Property Id="STRALWAYSINCLUDED" Value="Always included: tray daemon, configurator, command-line tool, Start Menu shortcut, and license." />
+    <Property Id="STRDESTINATIONLABEL" Value="Destination:" />
+    <Property Id="STRVERIFYINSTALLHEADING" Value="Ready to install RustBind" />
+    <Property Id="STRVERIFYINSTALLBODY" Value="Setup will install RustBind in the folder shown below. Click Install to begin. If RustBind is running, Setup will close it first." />
+    <Property Id="STRVERIFYREPAIRHEADING" Value="Ready to repair RustBind" />
+    <Property Id="STRVERIFYREPAIRBODY" Value="Setup will reinstall the RustBind program files. Your rules and settings are kept. Click Repair to continue." />
+    <Property Id="STRVERIFYREMOVEHEADING" Value="Ready to remove RustBind" />
+    <Property Id="STRVERIFYREMOVEBODY" Value="Setup will remove RustBind from your account. Your rules and configuration files in your user profile are kept. Click Remove to continue." />
+    <Property Id="STRMAINTENANCEHEADING" Value="RustBind is already installed" />
+    <Property Id="STRMAINTENANCEBODY" Value="Choose what you want to do. Repair reinstalls the program files and keeps your rules and settings. Remove uninstalls RustBind and keeps your rules and configuration files." />
+    <Property Id="STRPROGRESSHEADINGINSTALL" Value="Installing RustBind" />
+    <Property Id="STRPROGRESSBODYINSTALL" Value="Please wait while Setup installs RustBind." />
+    <Property Id="STRPROGRESSHEADINGREPAIR" Value="Repairing RustBind" />
+    <Property Id="STRPROGRESSBODYREPAIR" Value="Please wait while Setup repairs RustBind." />
+    <Property Id="STRPROGRESSHEADINGREMOVE" Value="Removing RustBind" />
+    <Property Id="STRPROGRESSBODYREMOVE" Value="Please wait while Setup removes RustBind." />
+    <Property Id="STRPROGRESSSTATUS" Value="Status:" />
+    <Property Id="STREXITINSTALLHEADING" Value="RustBind was installed successfully" />
+    <Property Id="STREXITINSTALLBODY" Value="You can open RustBind from the Start Menu shortcut or from the system tray. Click Finish to close Setup." />
+    <Property Id="STREXITREPAIRHEADING" Value="RustBind was repaired successfully" />
+    <Property Id="STREXITREPAIRBODY" Value="Click Finish to close Setup." />
+    <Property Id="STREXITREMOVEHEADING" Value="RustBind was removed" />
+    <Property Id="STREXITREMOVEBODY" Value="Your rules and configuration files in your user profile were kept. Click Finish to close Setup." />
+    <Property Id="STRLAUNCHCHECKBOX" Value="Launch RustBind" />
+    <Property Id="STRFATALHEADING" Value="RustBind Setup could not complete" />
+    <Property Id="STRFATALBODY" Value="An error occurred during setup. Any changes were rolled back. Close Setup and try again, or check the installation log for details." />
+    <Property Id="STRUSEREXITHEADING" Value="RustBind Setup was cancelled" />
+    <Property Id="STRUSEREXITBODY" Value="RustBind was not installed. Click Finish to close Setup." />
+    <Property Id="STRCANCELCONFIRM" Value="Are you sure you want to cancel RustBind Setup?" />
+    <Property Id="STRFILESINUSEHEADING" Value="Some RustBind files are in use" />
+    <Property Id="STRFILESINUSEBODY" Value="The following applications are using files that Setup needs. Close them and click Retry, or click Ignore to continue." />
+    <Property Id="STRRMHEADING" Value="RustBind files are in use" />
+    <Property Id="STRRMBODY" Value="The following applications are using files that Setup needs. Choose how to continue." />
+    <Property Id="STRRMUSE" Value="Automatically close these applications and try to restart them after Setup finishes" />
+    <Property Id="STRRMDONOTUSE" Value="Do not close these applications (a restart may be required)" />
+    <Property Id="STRBROWSEHEADING" Value="Change installation folder" />
+    <Property Id="STRBROWSEBODY" Value="Select a folder from the list or type a path below." />
+    <Property Id="STRBROWSECOMBOLABEL" Value="Look in:" />
+    <Property Id="STRBROWSEPATHLABEL" Value="Folder:" />
+</Include>

@@ -45,7 +45,7 @@ Comandi:
   package     Compila e genera il pacchetto portatile Windows x64 (.zip + SHA-256 + MSI opzionale)
     --run-tests         Esegue cargo fmt --check, cargo clippy e cargo test --workspace prima del build
     --skip-build        Usa i binari gia' presenti in target/release
-    --build-msi         Genera anche l'installer MSI tramite WiX Toolset v4+ (`wix`)
+    --build-msi         Genera anche l'installer MSI multilingua (EN/IT/FR/DE/ES) tramite WiX Toolset v4+ (`wix`)
     --out-dir <DIR>     Directory di output (default: dist)
 
   install     Installa i 3 eseguibili per l'utente corrente (%LOCALAPPDATA%\\Programs\\RustBind) + Menu Start
@@ -359,14 +359,12 @@ Percorso predefinito configurazione e log:
         let repo_def = format!("RepoDir={}", repo.display());
         let msi_arg = msi_path.to_string_lossy().into_owned();
 
-        println!("Generazione installer MSI via WiX v4...");
+        println!("Generazione installer MSI multilingua via WiX v4...");
         run_cmd(
             "wix",
             &[
                 "build",
                 &wxs_arg,
-                "-ext",
-                "WixToolset.UI.wixext",
                 "-ext",
                 "WixToolset.Util.wixext",
                 "-arch",
@@ -384,7 +382,7 @@ Percorso predefinito configurazione e log:
         )
         .map_err(|e| {
             format!(
-                "{e}\nAssicurati che WiX Toolset v4+ (`wix`) e le estensioni WixToolset.UI.wixext / WixToolset.Util.wixext siano installati."
+                "{e}\nAssicurati che WiX Toolset v4+ (`wix`) e l'estensione WixToolset.Util.wixext siano installati."
             )
         })?;
 

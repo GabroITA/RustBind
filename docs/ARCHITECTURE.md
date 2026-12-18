@@ -385,7 +385,7 @@ ui/                             # Separate workspace crate for rustbind-ui.exe (
 xtask/                          # Workspace build/packaging/install CLI (`cargo xtask`)
 ├── Cargo.toml
 └── src/
-    ├── main.rs                 # `package` (portable .zip + SHA-256 + optional WiX MSI), `install`, `uninstall`
+    ├── main.rs                 # `package` (portable .zip + SHA-256 + optional multilingual WiX MSI), `install`, `uninstall`
     ├── sha256.rs               # Pure Rust SHA-256 generator (FIPS 180-4 test-verified)
     └── win32.rs                # Native Shell/Process helpers for Start Menu shortcut & process checks
 ```

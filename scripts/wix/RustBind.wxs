@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package
     Name="RustBind"
@@ -12,16 +11,30 @@
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="RustBind.ico" SourceFile="$(var.RepoDir)\assets\rustbind.ico" />
+    <Binary Id="RBBannerBmp" SourceFile="$(var.RepoDir)\scripts\wix\banner.bmp" />
+    <Binary Id="RBDialogBmp" SourceFile="$(var.RepoDir)\scripts\wix\dialog.bmp" />
     <Property Id="ARPPRODUCTICON" Value="RustBind.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/GabroITA/RustBind" />
 
-    <WixVariable Id="WixUILicenseRtf" Value="$(var.RepoDir)\scripts\wix\license.rtf" />
-    <WixVariable Id="WixUIBannerBmp" Value="$(var.RepoDir)\scripts\wix\banner.bmp" />
-    <WixVariable Id="WixUIDialogBmp" Value="$(var.RepoDir)\scripts\wix\dialog.bmp" />
-
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch RustBind after setup finishes" />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[#rustbind_ui.exe]" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="DESKTOP_SHORTCUT" Value="0" />
+    <Property Id="AUTOSTART" Value="0" />
+    <Property Id="ADD_TO_PATH" Value="0" />
+    <Property Id="RB_INSTALL_MODE" Value="INSTALL" />
+    <Property Id="UI_LANG" Value="en" />
+    <Property Id="ErrorDialog" Value="ErrorDlg" />
+    <Property Id="WixUIRMOption" Value="UseRM" />
+
+    <!-- Stringhe UI multilingua generate da scripts/wix/gen_locales.mjs. -->
+    <?include locales_properties.wxi ?>
+
+    <!-- Preseleziona la lingua dell'interfaccia in base alla lingua di Windows, se supportata. -->
+    <SetProperty Action="SetUI_LANG_IT" Id="UI_LANG" Value="it" Before="LanguageDlg" Sequence="ui" Condition="UserLanguageID = 1040" />
+    <SetProperty Action="SetUI_LANG_FR" Id="UI_LANG" Value="fr" Before="LanguageDlg" Sequence="ui" Condition="UserLanguageID = 1036" />
+    <SetProperty Action="SetUI_LANG_DE" Id="UI_LANG" Value="de" Before="LanguageDlg" Sequence="ui" Condition="UserLanguageID = 1031" />
+    <SetProperty Action="SetUI_LANG_ES" Id="UI_LANG" Value="es" Before="LanguageDlg" Sequence="ui" Condition="UserLanguageID = 1034 OR UserLanguageID = 3082" />
 
     <CustomAction
       Id="LaunchApplication"
@@ -53,17 +66,30 @@
 
     <StandardDirectory Id="DesktopFolder" />
 
+    <UI>
+      <UIRef Id="RustBindUI" />
+    </UI>
+
     <ComponentGroup Id="CoreBinaries" Directory="INSTALLFOLDER">
       <Component Id="RustBindDaemonExe" Guid="1a7b1c50-3c4e-4b88-901a-6a1f2d9b8001">
-        <File Id="rustbind.exe" Source="$(var.BinDir)\rustbind.exe" KeyPath="yes" />
+        <File Id="rustbind.exe" Source="$(var.BinDir)\rustbind.exe" />
+        <RegistryValue Root="HKCU" Key="Software\RustBind\Installer" Name="daemon_exe" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
       </Component>
       <Component Id="RustBindUiExe" Guid="2b8c2d61-4d5f-4c99-a12b-7b2e3e0c9002">
-        <File Id="rustbind_ui.exe" Source="$(var.BinDir)\rustbind-ui.exe" KeyPath="yes" />
+        <File Id="rustbind_ui.exe" Source="$(var.BinDir)\rustbind-ui.exe" />
+        <RegistryValue Root="HKCU" Key="Software\RustBind\Installer" Name="ui_exe" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="RustBindLicense" Guid="8bd28dc7-0db5-42ff-a781-db849462f418">
+        <File Id="RustBindLicenseTxt" Source="$(var.RepoDir)\LICENSE" Name="LICENSE.txt" />
+        <RegistryValue Root="HKCU" Key="Software\RustBind\Installer" Name="license_file" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 
     <Component Id="RustBindCtlExe" Directory="INSTALLFOLDER" Guid="3c9d3e72-5e60-4daa-b23c-8c3f4f1da003">
-      <File Id="rustbindctl.exe" Source="$(var.BinDir)\rustbindctl.exe" KeyPath="yes" />
+      <File Id="rustbindctl.exe" Source="$(var.BinDir)\rustbindctl.exe" />
+      <RegistryValue Root="HKCU" Key="Software\RustBind\Installer" Name="ctl_exe" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Component Id="UserPathEnvComponent" Directory="INSTALLFOLDER" Guid="5eaf5a94-7a82-4fcc-d45e-ae51613fc105">
@@ -88,7 +114,7 @@
       <Shortcut
         Id="StartMenuRustBindUi"
         Name="RustBind"
-        Description="RustBind hotkey and input automation configurator"
+        Description="RustBind configuration interface"
         Target="[INSTALLFOLDER]rustbind-ui.exe"
         WorkingDirectory="INSTALLFOLDER"
         Icon="RustBind.ico" />
@@ -106,7 +132,7 @@
       <Shortcut
         Id="DesktopRustBindUi"
         Name="RustBind"
-        Description="RustBind hotkey and input automation configurator"
+        Description="RustBind configuration interface"
         Target="[INSTALLFOLDER]rustbind-ui.exe"
         WorkingDirectory="INSTALLFOLDER"
         Icon="RustBind.ico" />
@@ -131,64 +157,396 @@
 
     <Feature
       Id="MainFeature"
-      Title="RustBind (Daemon &amp; Configurator UI)"
-      Description="Core background hotkey daemon (rustbind.exe) and visual configurator (rustbind-ui.exe)."
+      Title="RustBind"
+      Description="RustBind daemon executable, configurator UI, and documentation."
       Level="1"
       AllowAbsent="no"
-      Display="expand"
       ConfigurableDirectory="INSTALLFOLDER">
       <ComponentGroupRef Id="CoreBinaries" />
 
       <Feature
         Id="CliFeature"
-        Title="Command-Line Tool (rustbindctl.exe)"
-        Description="Optional console IPC utility (status, suspend, resume, reload)."
-        Level="1"
-        Display="expand">
+        Title="Command-line tool"
+        Description="rustbindctl.exe console utility."
+        Level="1">
         <ComponentRef Id="RustBindCtlExe" />
 
         <Feature
           Id="CliPathFeature"
-          Title="Add RustBind folder to user PATH"
-          Description="Appends the installation directory to your user PATH so rustbindctl can run from any terminal."
-          Level="2">
+          Title="Add RustBind to user PATH"
+          Description="Appends the installation directory to the user PATH."
+          Level="1">
           <ComponentRef Id="UserPathEnvComponent" />
         </Feature>
       </Feature>
 
       <Feature
         Id="StartMenuShortcutFeature"
-        Title="Start Menu Shortcut"
-        Description="Creates a RustBind shortcut in your Windows Start Menu."
+        Title="Start Menu shortcut"
+        Description="Creates a RustBind shortcut in the Start Menu."
         Level="1">
         <ComponentRef Id="ApplicationShortcuts" />
       </Feature>
 
       <Feature
         Id="DesktopShortcutFeature"
-        Title="Desktop Shortcut"
-        Description="Creates a RustBind shortcut on your Desktop."
-        Level="2">
+        Title="Desktop shortcut"
+        Description="Creates a RustBind shortcut on the Desktop."
+        Level="1">
         <ComponentRef Id="DesktopShortcut" />
       </Feature>
 
       <Feature
         Id="AutostartFeature"
-        Title="Start Daemon on Windows Sign-In"
-        Description="Registers rustbind.exe in HKCU\...\Run so the tray daemon starts automatically on Windows sign-in."
-        Level="2">
+        Title="Start on Windows sign-in"
+        Description="Starts rustbind.exe automatically when Windows signs in."
+        Level="1">
         <ComponentRef Id="AutostartRegistry" />
       </Feature>
     </Feature>
-
-    <UI>
-      <ui:WixUI Id="WixUI_FeatureTree" />
-      <Publish
-        Dialog="ExitDialog"
-        Control="Finish"
-        Event="DoAction"
-        Value="LaunchApplication"
-        Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
-    </UI>
   </Package>
+
+  <Fragment>
+    <UI Id="RustBindUI">
+      <TextStyle Id="RBFontNormal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="RBFontBigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="RBFontTitle" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="RBFontNormal" />
+
+      <!-- 1. Scelta lingua -->
+      <Dialog Id="LanguageDlg" Width="370" Height="270" Title="RustBind Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="BannerTitle" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}RustBind Setup" />
+        <Control Id="Heading" Type="Text" X="25" Y="68" Width="320" Height="20" NoPrefix="yes" Text="{\RBFontTitle}Language / Lingua / Langue / Sprache / Idioma" />
+        <Control Id="LanguageCombo" Type="ComboBox" X="25" Y="104" Width="260" Height="18" Property="UI_LANG" ComboList="yes" Sorted="yes">
+          <ComboBox Property="UI_LANG">
+            <ListItem Text="English" Value="en" />
+            <ListItem Text="Italiano" Value="it" />
+            <ListItem Text="Français" Value="fr" />
+            <ListItem Text="Deutsch" Value="de" />
+            <ListItem Text="Español" Value="es" />
+          </ComboBox>
+        </Control>
+        <Control Id="LanguageHint" Type="Text" X="25" Y="138" Width="320" Height="50" NoPrefix="yes" Text="Choose a language, then click OK · Scegli la lingua e fai clic su OK · Choisissez une langue, puis cliquez sur OK · Sprache wählen und auf OK klicken · Elija un idioma y haga clic en OK." />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRBACK]" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="OK" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 2. Benvenuto -->
+      <Dialog Id="WelcomeDlg" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="RBDialogBmp" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes" Text="{\RBFontBigger}[STRWELCOMEHEADING]" />
+        <Control Id="Body" Type="Text" X="135" Y="80" Width="220" Height="85" Transparent="yes" NoPrefix="yes" Text="[STRWELCOMEBODY]" />
+        <Control Id="Note" Type="Text" X="135" Y="170" Width="220" Height="42" Transparent="yes" NoPrefix="yes" Text="[STRWELCOMENOTE]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="[STRBACK]" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="[STRNEXT]" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 3. Cartella di installazione -->
+      <Dialog Id="InstallDirDlg" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}[STRINSTALLDIRHEADING]" />
+        <Control Id="Body" Type="Text" X="25" Y="56" Width="320" Height="48" NoPrefix="yes" Text="[STRINSTALLDIRBODY]" />
+        <Control Id="Folder" Type="PathEdit" X="25" Y="112" Width="250" Height="18" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+        <Control Id="ChangeFolder" Type="PushButton" X="281" Y="112" Width="64" Height="18" Text="[STRBROWSE]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="[STRBACK]" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="[STRNEXT]" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 4. Opzioni -->
+      <Dialog Id="OptionsDlg" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}[STROPTIONSHEADING]" />
+        <Control Id="Body" Type="Text" X="25" Y="52" Width="320" Height="28" NoPrefix="yes" Text="[STROPTIONSBODY]" />
+        <Control Id="DesktopShortcutCheckBox" Type="CheckBox" X="25" Y="90" Width="320" Height="20" Property="DESKTOP_SHORTCUT" CheckBoxValue="1" Text="[STRDESKTOPSHORTCUT]" />
+        <Control Id="AutostartCheckBox" Type="CheckBox" X="25" Y="116" Width="320" Height="32" Property="AUTOSTART" CheckBoxValue="1" Text="[STRAUTOSTART]" />
+        <Control Id="AddToPathCheckBox" Type="CheckBox" X="25" Y="154" Width="320" Height="38" Property="ADD_TO_PATH" CheckBoxValue="1" Text="[STRADDTOPATH]" />
+        <Control Id="AlwaysIncluded" Type="Text" X="25" Y="198" Width="320" Height="30" NoPrefix="yes" Text="[STRALWAYSINCLUDED]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="[STRBACK]" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="[STRNEXT]" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 5. Manutenzione (programma già installato) -->
+      <Dialog Id="MaintenanceDlg" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}[STRMAINTENANCEHEADING]" />
+        <Control Id="Body" Type="Text" X="25" Y="56" Width="320" Height="62" NoPrefix="yes" Text="[STRMAINTENANCEBODY]" />
+        <Control Id="RepairButton" Type="PushButton" X="25" Y="132" Width="155" Height="26" Text="[STRREPAIR]" />
+        <Control Id="RemoveButton" Type="PushButton" X="190" Y="132" Width="155" Height="26" Text="[STRREMOVE]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="[STRBACK]" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 6. Conferma -->
+      <Dialog Id="VerifyReadyDlg" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="TitleInstall" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="{\RBFontTitle}[STRVERIFYINSTALLHEADING]" />
+        <Control Id="TitleRepair" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="{\RBFontTitle}[STRVERIFYREPAIRHEADING]" />
+        <Control Id="TitleRemove" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="{\RBFontTitle}[STRVERIFYREMOVEHEADING]" />
+        <Control Id="BodyInstall" Type="Text" X="25" Y="54" Width="320" Height="58" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="[STRVERIFYINSTALLBODY]" />
+        <Control Id="Destination" Type="Text" X="25" Y="116" Width="320" Height="28" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="{\RBFontTitle}[STRDESTINATIONLABEL] [INSTALLFOLDER]" />
+        <Control Id="BodyRepair" Type="Text" X="25" Y="54" Width="320" Height="70" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="[STRVERIFYREPAIRBODY]" />
+        <Control Id="BodyRemove" Type="Text" X="25" Y="54" Width="320" Height="70" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="[STRVERIFYREMOVEBODY]" />
+        <Control Id="Back" Type="PushButton" X="126" Y="243" Width="56" Height="17" Text="[STRBACK]" />
+        <Control Id="Install" Type="PushButton" X="192" Y="243" Width="100" Height="17" Default="yes" DefaultCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="[STRINSTALL]">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Repair" Type="PushButton" X="192" Y="243" Width="100" Height="17" DefaultCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="[STRREPAIR]">
+          <Publish Event="ReinstallMode" Value="ecmus" Order="1" />
+          <Publish Event="Reinstall" Value="All" Order="2" />
+          <Publish Event="EndDialog" Value="Return" Order="3" />
+        </Control>
+        <Control Id="Remove" Type="PushButton" X="192" Y="243" Width="100" Height="17" DefaultCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="[STRREMOVE]">
+          <Publish Event="Remove" Value="All" Order="1" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 7. Avanzamento -->
+      <Dialog Id="ProgressDlg" Width="370" Height="270" Title="[STRSETUPTITLE]" Modeless="yes">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="TitleInstall" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="{\RBFontTitle}[STRPROGRESSHEADINGINSTALL]" />
+        <Control Id="TitleRepair" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="{\RBFontTitle}[STRPROGRESSHEADINGREPAIR]" />
+        <Control Id="TitleRemove" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="{\RBFontTitle}[STRPROGRESSHEADINGREMOVE]" />
+        <Control Id="TextInstall" Type="Text" X="20" Y="58" Width="330" Height="30" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="[STRPROGRESSBODYINSTALL]" />
+        <Control Id="TextRepair" Type="Text" X="20" Y="58" Width="330" Height="30" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="[STRPROGRESSBODYREPAIR]" />
+        <Control Id="TextRemove" Type="Text" X="20" Y="58" Width="330" Height="30" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="[STRPROGRESSBODYREMOVE]" />
+        <Control Id="StatusLabel" Type="Text" X="20" Y="100" Width="50" Height="10" Text="[STRPROGRESSSTATUS]" />
+        <Control Id="ActionText" Type="Text" X="72" Y="100" Width="278" Height="10">
+          <Subscribe Event="ActionText" Attribute="Text" />
+        </Control>
+        <Control Id="ProgressBar" Type="ProgressBar" X="20" Y="115" Width="330" Height="10" ProgressBlocks="yes">
+          <Subscribe Event="SetProgress" Attribute="Progress" />
+        </Control>
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRBACK]" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRNEXT]" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 8. Completamento -->
+      <Dialog Id="ExitDialog" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="RBDialogBmp" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="TitleInstall" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="{\RBFontBigger}[STREXITINSTALLHEADING]" />
+        <Control Id="TitleRepair" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="{\RBFontBigger}[STREXITREPAIRHEADING]" />
+        <Control Id="TitleRemove" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="{\RBFontBigger}[STREXITREMOVEHEADING]" />
+        <Control Id="BodyInstall" Type="Text" X="135" Y="80" Width="220" Height="70" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="[STREXITINSTALLBODY]" />
+        <Control Id="BodyRepair" Type="Text" X="135" Y="80" Width="220" Height="50" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REPAIR&quot;" Text="[STREXITREPAIRBODY]" />
+        <Control Id="BodyRemove" Type="Text" X="135" Y="80" Width="220" Height="70" Transparent="yes" NoPrefix="yes" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;REMOVE&quot;" Text="[STREXITREMOVEBODY]" />
+        <Control Id="LaunchCheckBox" Type="CheckBox" X="135" Y="190" Width="220" Height="32" Property="WIXUI_EXITDIALOGOPTIONALCHECKBOX" CheckBoxValue="1" Hidden="yes" ShowCondition="RB_INSTALL_MODE = &quot;INSTALL&quot;" Text="[STRLAUNCHCHECKBOX]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRBACK]" />
+        <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="[STRFINISH]">
+          <Publish Event="DoAction" Value="LaunchApplication" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND RB_INSTALL_MODE = &quot;INSTALL&quot;" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRCANCEL]" />
+      </Dialog>
+
+      <!-- Dialoghi di servizio -->
+      <Dialog Id="CancelDlg" Width="260" Height="85" Title="[STRSETUPTITLE]">
+        <Control Id="Text" Type="Text" X="20" Y="18" Width="224" Height="34" NoPrefix="yes" Text="[STRCANCELCONFIRM]" />
+        <Control Id="Yes" Type="PushButton" X="72" Y="57" Width="56" Height="17" Text="[STRYES]">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="No" Type="PushButton" X="132" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="[STRNO]">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="ErrorDlg" Width="270" Height="105" Title="[STRSETUPTITLE]" ErrorDialog="yes">
+        <Control Id="ErrorText" Type="Text" X="20" Y="15" Width="235" Height="60" TabSkip="no" NoPrefix="yes" Text="Setup error." />
+        <Control Id="Y" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="[STRYES]">
+          <Publish Event="EndDialog" Value="ErrorYes" />
+        </Control>
+        <Control Id="A" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="[STRABORT]">
+          <Publish Event="EndDialog" Value="ErrorAbort" />
+        </Control>
+        <Control Id="C" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="[STRCANCEL]">
+          <Publish Event="EndDialog" Value="ErrorCancel" />
+        </Control>
+        <Control Id="I" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="[STRIGNORE]">
+          <Publish Event="EndDialog" Value="ErrorIgnore" />
+        </Control>
+        <Control Id="N" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="[STRNO]">
+          <Publish Event="EndDialog" Value="ErrorNo" />
+        </Control>
+        <Control Id="O" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="OK">
+          <Publish Event="EndDialog" Value="ErrorOk" />
+        </Control>
+        <Control Id="R" Type="PushButton" X="100" Y="80" Width="64" Height="17" TabSkip="yes" Text="[STRRETRY]">
+          <Publish Event="EndDialog" Value="ErrorRetry" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="FilesInUse" Width="370" Height="270" Title="[STRSETUPTITLE]" KeepModeless="yes">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}[STRFILESINUSEHEADING]" />
+        <Control Id="Text" Type="Text" X="20" Y="56" Width="330" Height="40" NoPrefix="yes" Text="[STRFILESINUSEBODY]" />
+        <Control Id="List" Type="ListBox" X="20" Y="102" Width="330" Height="118" Property="FileInUseProcess" Sunken="yes" TabSkip="yes" />
+        <Control Id="Exit" Type="PushButton" X="150" Y="243" Width="64" Height="17" Text="[STREXIT]">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Ignore" Type="PushButton" X="220" Y="243" Width="64" Height="17" Text="[STRIGNORE]">
+          <Publish Event="EndDialog" Value="Ignore" />
+        </Control>
+        <Control Id="Retry" Type="PushButton" X="290" Y="243" Width="68" Height="17" Default="yes" Cancel="yes" Text="[STRRETRY]">
+          <Publish Event="EndDialog" Value="Retry" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="MsiRMFilesInUse" Width="370" Height="270" Title="[STRSETUPTITLE]" KeepModeless="yes">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}[STRRMHEADING]" />
+        <Control Id="Text" Type="Text" X="20" Y="54" Width="330" Height="30" NoPrefix="yes" Text="[STRRMBODY]" />
+        <Control Id="List" Type="ListBox" X="20" Y="88" Width="330" Height="72" Property="FileInUseProcess" Sunken="yes" TabSkip="yes" />
+        <Control Id="ShutdownOption" Type="RadioButtonGroup" X="26" Y="168" Width="330" Height="65" Property="WixUIRMOption">
+          <RadioButtonGroup Property="WixUIRMOption">
+            <RadioButton Value="UseRM" X="0" Y="0" Width="325" Height="30" Text="[STRRMUSE]" />
+            <RadioButton Value="DontUseRM" X="0" Y="34" Width="325" Height="28" Text="[STRRMDONOTUSE]" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="OK" Type="PushButton" X="240" Y="243" Width="56" Height="17" Default="yes" Text="OK">
+          <Publish Event="RMShutdownAndRestart" Value="0" Order="1" Condition="WixUIRMOption = &quot;UseRM&quot;" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="FatalError" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="RBDialogBmp" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="55" Transparent="yes" NoPrefix="yes" Text="{\RBFontBigger}[STRFATALHEADING]" />
+        <Control Id="Description" Type="Text" X="135" Y="82" Width="220" Height="82" Transparent="yes" NoPrefix="yes" Text="[STRFATALBODY]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRBACK]" />
+        <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="[STRFINISH]">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRCANCEL]" />
+      </Dialog>
+
+      <Dialog Id="UserExit" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="RBDialogBmp" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="55" Transparent="yes" NoPrefix="yes" Text="{\RBFontBigger}[STRUSEREXITHEADING]" />
+        <Control Id="Description" Type="Text" X="135" Y="82" Width="220" Height="60" Transparent="yes" NoPrefix="yes" Text="[STRUSEREXITBODY]" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRBACK]" />
+        <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="[STRFINISH]">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes" Text="[STRCANCEL]" />
+      </Dialog>
+
+      <Dialog Id="BrowseDlg" Width="370" Height="270" Title="[STRSETUPTITLE]">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="RBBannerBmp" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="18" Transparent="yes" NoPrefix="yes" Text="{\RBFontTitle}[STRBROWSEHEADING]" />
+        <Control Id="Description" Type="Text" X="25" Y="50" Width="320" Height="22" NoPrefix="yes" Text="[STRBROWSEBODY]" />
+        <Control Id="ComboLabel" Type="Text" X="25" Y="78" Width="70" Height="10" TabSkip="no" Text="[STRBROWSECOMBOLABEL]" />
+        <Control Id="DirectoryCombo" Type="DirectoryCombo" X="100" Y="75" Width="190" Height="80" Property="_BrowseProperty" Indirect="yes" Fixed="yes" Remote="yes">
+          <Subscribe Event="IgnoreChange" Attribute="IgnoreChange" />
+        </Control>
+        <Control Id="UpButton" Type="PushButton" X="298" Y="75" Width="19" Height="19" Text="..">
+          <Publish Event="DirectoryListUp" Value="0" />
+        </Control>
+        <Control Id="DirectoryList" Type="DirectoryList" X="25" Y="102" Width="320" Height="80" Property="_BrowseProperty" Indirect="yes" Sunken="yes" TabSkip="yes" />
+        <Control Id="PathLabel" Type="Text" X="25" Y="188" Width="320" Height="10" TabSkip="no" Text="[STRBROWSEPATHLABEL]" />
+        <Control Id="PathEdit" Type="PathEdit" X="25" Y="202" Width="320" Height="18" Property="_BrowseProperty" Indirect="yes" />
+        <Control Id="OK" Type="PushButton" X="240" Y="243" Width="56" Height="17" Default="yes" Text="OK">
+          <Publish Event="SetTargetPath" Value="[_BrowseProperty]" Order="1" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="[STRCANCEL]">
+          <Publish Event="Reset" Value="0" Order="1" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
+        </Control>
+      </Dialog>
+
+      <?include language_events.wxi ?>
+
+      <Publish Dialog="LanguageDlg" Control="Next" Event="NewDialog" Value="WelcomeDlg" Order="10000" />
+
+      <Publish Dialog="WelcomeDlg" Control="Back" Event="NewDialog" Value="LanguageDlg" Order="1" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceDlg" Order="1" Condition="Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" Condition="NOT Installed" />
+
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="OptionsDlg" Order="2" />
+
+      <Publish Dialog="OptionsDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Order="1" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="AddLocal" Value="DesktopShortcutFeature" Order="1" Condition="DESKTOP_SHORTCUT = &quot;1&quot;" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="Remove" Value="DesktopShortcutFeature" Order="2" Condition="DESKTOP_SHORTCUT &lt;&gt; &quot;1&quot;" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="AddLocal" Value="AutostartFeature" Order="3" Condition="AUTOSTART = &quot;1&quot;" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="Remove" Value="AutostartFeature" Order="4" Condition="AUTOSTART &lt;&gt; &quot;1&quot;" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="AddLocal" Value="CliPathFeature" Order="5" Condition="ADD_TO_PATH = &quot;1&quot;" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="Remove" Value="CliPathFeature" Order="6" Condition="ADD_TO_PATH &lt;&gt; &quot;1&quot;" />
+      <Publish Dialog="OptionsDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="10" />
+
+      <Publish Dialog="MaintenanceDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1" />
+      <Publish Dialog="MaintenanceDlg" Control="RepairButton" Property="RB_INSTALL_MODE" Value="REPAIR" Order="1" />
+      <Publish Dialog="MaintenanceDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
+      <Publish Dialog="MaintenanceDlg" Control="RemoveButton" Property="RB_INSTALL_MODE" Value="REMOVE" Order="1" />
+      <Publish Dialog="MaintenanceDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="OptionsDlg" Order="1" Condition="RB_INSTALL_MODE = &quot;INSTALL&quot;" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceDlg" Order="2" Condition="RB_INSTALL_MODE &lt;&gt; &quot;INSTALL&quot;" />
+
+      <InstallUISequence>
+        <Show Dialog="LanguageDlg" Before="ProgressDlg" />
+        <Show Dialog="ProgressDlg" Before="ExecuteAction" />
+        <Show Dialog="ExitDialog" OnExit="success" />
+        <Show Dialog="FatalError" OnExit="error" />
+        <Show Dialog="UserExit" OnExit="cancel" />
+      </InstallUISequence>
+
+      <AdminUISequence>
+        <Show Dialog="LanguageDlg" Before="ProgressDlg" />
+        <Show Dialog="ProgressDlg" Before="ExecuteAction" />
+        <Show Dialog="ExitDialog" OnExit="success" />
+        <Show Dialog="FatalError" OnExit="error" />
+        <Show Dialog="UserExit" OnExit="cancel" />
+      </AdminUISequence>
+    </UI>
+  </Fragment>
 </Wix>

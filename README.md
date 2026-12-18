@@ -79,7 +79,7 @@ RustBind separates always-on background execution from configuration into two co
 3. Launch `rustbind-ui.exe` (it automatically starts `rustbind.exe` in the tray if needed) or launch `rustbind.exe` directly and right-click the tray icon -> **Configure...**.
 
 ### Per-User Installer (Optional, No Admin Required)
-- Run the interactive `.msi` installer (`Scope="perUser"`, defaulting to `%LOCALAPPDATA%\Programs\RustBind` with customizable install path, MIT license prompt, optional `rustbindctl.exe` CLI component and user `PATH` toggle, Start Menu / Desktop shortcuts, optional Windows sign-in autostart, automatic close of running RustBind processes on upgrade/uninstall, and `"Launch RustBind"` completion checkbox), or install from source via `cargo xtask`:
+- Run the interactive `.msi` installer (`Scope="perUser"`, no administrator rights required): choose the installer language on the first screen (English, Italiano, Français, Deutsch, Español), then follow a short wizard (Welcome → installation folder with Browse → clear options for Desktop shortcut, Windows sign-in autostart, and user `PATH`; the Start Menu shortcut, `rustbindctl.exe` CLI tool, and `LICENSE.txt` are always included) and confirm on the summary page. Re-running the installer shows a Repair / Remove page that keeps your rules and configuration; running RustBind processes and open RustBind windows are closed automatically during install, repair, or uninstall, and the finish page offers a `"Launch RustBind"` checkbox. Or install from source via `cargo xtask`:
   ```powershell
   cargo xtask install
   ```
@@ -133,7 +133,7 @@ cargo test --workspace
 # Build portable release bundle in dist\
 cargo xtask package --run-tests
 
-# Also build per-user MSI installer (requires WiX Toolset v4+ `wix` CLI with WixToolset.UI.wixext & WixToolset.Util.wixext)
+# Also build per-user multilingual MSI installer (requires WiX Toolset v4+ `wix` CLI with WixToolset.Util.wixext)
 cargo xtask package --run-tests --build-msi
 ```
 

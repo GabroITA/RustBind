@@ -50,7 +50,6 @@ jobs:
         run: |
           dotnet tool install --global wix --version 4.0.5
           $wixExe = Join-Path $env:USERPROFILE ".dotnet\tools\wix.exe"
-          & $wixExe extension add -g WixToolset.UI.wixext/4.0.5
           & $wixExe extension add -g WixToolset.Util.wixext/4.0.5
           echo "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
 

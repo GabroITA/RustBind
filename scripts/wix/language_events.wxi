@@ -1,0 +1,323 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<!-- Generato da scripts/wix/gen_locales.mjs. Imposta tutte le stringhe dell'interfaccia nella lingua scelta (UI_LANG). -->
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRSETUPTITLE" Value="RustBind Setup" Order="1" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNEXT" Value="Next &gt;" Order="2" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBACK" Value="&lt; Back" Order="3" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCEL" Value="Cancel" Order="4" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFINISH" Value="Finish" Order="5" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALL" Value="Install" Order="6" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREPAIR" Value="Repair" Order="7" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREMOVE" Value="Remove" Order="8" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSE" Value="Browse..." Order="9" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRETRY" Value="Retry" Order="10" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRIGNORE" Value="Ignore" Order="11" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXIT" Value="Exit" Order="12" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRYES" Value="Yes" Order="13" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNO" Value="No" Order="14" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRABORT" Value="Abort" Order="15" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEHEADING" Value="Welcome to RustBind" Order="16" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEBODY" Value="RustBind assigns global hotkeys to keyboard, text, and mouse actions. It runs in the system tray and keeps your configuration in your user profile. Click Next to continue." Order="17" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMENOTE" Value="Installs for your Windows account only — no administrator rights needed. MIT License (LICENSE.txt is installed with the program)." Order="18" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRHEADING" Value="Choose the installation folder" Order="19" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRBODY" Value="RustBind will be installed in the folder below for your account. Type a different path or click Browse to choose another folder." Order="20" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSHEADING" Value="Choose your options" Order="21" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSBODY" Value="Select the extras you want, then click Next." Order="22" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESKTOPSHORTCUT" Value="Create a Desktop shortcut" Order="23" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRAUTOSTART" Value="Start RustBind automatically when I sign in to Windows" Order="24" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRADDTOPATH" Value="Add RustBind to my user PATH so rustbindctl works in any terminal" Order="25" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRALWAYSINCLUDED" Value="Always included: tray daemon, configurator, command-line tool, Start Menu shortcut, and license." Order="26" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESTINATIONLABEL" Value="Destination:" Order="27" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLHEADING" Value="Ready to install RustBind" Order="28" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLBODY" Value="Setup will install RustBind in the folder shown below. Click Install to begin. If RustBind is running, Setup will close it first." Order="29" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRHEADING" Value="Ready to repair RustBind" Order="30" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRBODY" Value="Setup will reinstall the RustBind program files. Your rules and settings are kept. Click Repair to continue." Order="31" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEHEADING" Value="Ready to remove RustBind" Order="32" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEBODY" Value="Setup will remove RustBind from your account. Your rules and configuration files in your user profile are kept. Click Remove to continue." Order="33" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEHEADING" Value="RustBind is already installed" Order="34" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEBODY" Value="Choose what you want to do. Repair reinstalls the program files and keeps your rules and settings. Remove uninstalls RustBind and keeps your rules and configuration files." Order="35" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGINSTALL" Value="Installing RustBind" Order="36" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYINSTALL" Value="Please wait while Setup installs RustBind." Order="37" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREPAIR" Value="Repairing RustBind" Order="38" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREPAIR" Value="Please wait while Setup repairs RustBind." Order="39" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREMOVE" Value="Removing RustBind" Order="40" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREMOVE" Value="Please wait while Setup removes RustBind." Order="41" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSSTATUS" Value="Status:" Order="42" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLHEADING" Value="RustBind was installed successfully" Order="43" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLBODY" Value="You can open RustBind from the Start Menu shortcut or from the system tray. Click Finish to close Setup." Order="44" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRHEADING" Value="RustBind was repaired successfully" Order="45" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRBODY" Value="Click Finish to close Setup." Order="46" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEHEADING" Value="RustBind was removed" Order="47" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEBODY" Value="Your rules and configuration files in your user profile were kept. Click Finish to close Setup." Order="48" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRLAUNCHCHECKBOX" Value="Launch RustBind" Order="49" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALHEADING" Value="RustBind Setup could not complete" Order="50" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALBODY" Value="An error occurred during setup. Any changes were rolled back. Close Setup and try again, or check the installation log for details." Order="51" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITHEADING" Value="RustBind Setup was cancelled" Order="52" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITBODY" Value="RustBind was not installed. Click Finish to close Setup." Order="53" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCELCONFIRM" Value="Are you sure you want to cancel RustBind Setup?" Order="54" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEHEADING" Value="Some RustBind files are in use" Order="55" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEBODY" Value="The following applications are using files that Setup needs. Close them and click Retry, or click Ignore to continue." Order="56" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMHEADING" Value="RustBind files are in use" Order="57" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMBODY" Value="The following applications are using files that Setup needs. Choose how to continue." Order="58" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMUSE" Value="Automatically close these applications and try to restart them after Setup finishes" Order="59" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMDONOTUSE" Value="Do not close these applications (a restart may be required)" Order="60" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEHEADING" Value="Change installation folder" Order="61" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEBODY" Value="Select a folder from the list or type a path below." Order="62" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSECOMBOLABEL" Value="Look in:" Order="63" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEPATHLABEL" Value="Folder:" Order="64" Condition="UI_LANG = &quot;en&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRSETUPTITLE" Value="Installazione di RustBind" Order="65" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNEXT" Value="Avanti &gt;" Order="66" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBACK" Value="&lt; Indietro" Order="67" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCEL" Value="Annulla" Order="68" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFINISH" Value="Fine" Order="69" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALL" Value="Installa" Order="70" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREPAIR" Value="Ripara" Order="71" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREMOVE" Value="Disinstalla" Order="72" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSE" Value="Sfoglia..." Order="73" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRETRY" Value="Riprova" Order="74" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRIGNORE" Value="Ignora" Order="75" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXIT" Value="Esci" Order="76" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRYES" Value="Sì" Order="77" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNO" Value="No" Order="78" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRABORT" Value="Interrompi" Order="79" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEHEADING" Value="Benvenuto in RustBind" Order="80" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEBODY" Value="RustBind assegna scorciatoie globali ad azioni di tastiera, testo e mouse. Resta nella tray di sistema e salva la configurazione nel tuo profilo utente. Fai clic su Avanti per continuare." Order="81" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMENOTE" Value="Si installa solo per il tuo account Windows, senza privilegi di amministratore. Licenza MIT (LICENSE.txt viene installato con il programma)." Order="82" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRHEADING" Value="Scegli la cartella di installazione" Order="83" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRBODY" Value="RustBind verrà installato nella cartella seguente per il tuo account. Digita un percorso diverso o fai clic su Sfoglia per scegliere un'altra cartella." Order="84" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSHEADING" Value="Scegli le opzioni" Order="85" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSBODY" Value="Seleziona le funzionalità aggiuntive, poi fai clic su Avanti." Order="86" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESKTOPSHORTCUT" Value="Crea un collegamento sul Desktop" Order="87" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRAUTOSTART" Value="Avvia RustBind automaticamente all'accesso a Windows" Order="88" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRADDTOPATH" Value="Aggiungi RustBind al PATH utente per usare rustbindctl da qualsiasi terminale" Order="89" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRALWAYSINCLUDED" Value="Sempre inclusi: daemon nella tray, configuratore, strumento da riga di comando, collegamento nel Menu Start e licenza." Order="90" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESTINATIONLABEL" Value="Destinazione:" Order="91" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLHEADING" Value="Pronto per installare RustBind" Order="92" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLBODY" Value="Il programma di installazione copierà RustBind nella cartella indicata sotto. Fai clic su Installa per iniziare. Se RustBind è in esecuzione, verrà chiuso automaticamente." Order="93" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRHEADING" Value="Pronto per riparare RustBind" Order="94" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRBODY" Value="Il programma di installazione reinstallerà i file di RustBind. Regole e impostazioni non vengono modificate. Fai clic su Ripara per continuare." Order="95" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEHEADING" Value="Pronto per disinstallare RustBind" Order="96" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEBODY" Value="Il programma di installazione rimuoverà RustBind dal tuo account. Le regole e i file di configurazione nel tuo profilo utente vengono conservati. Fai clic su Disinstalla per continuare." Order="97" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEHEADING" Value="RustBind è già installato" Order="98" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEBODY" Value="Scegli cosa vuoi fare. Ripara reinstalla i file del programma e mantiene regole e impostazioni. Disinstalla rimuove RustBind ma conserva regole e file di configurazione." Order="99" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGINSTALL" Value="Installazione di RustBind" Order="100" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYINSTALL" Value="Attendi mentre viene installato RustBind." Order="101" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREPAIR" Value="Riparazione di RustBind" Order="102" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREPAIR" Value="Attendi mentre RustBind viene riparato." Order="103" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREMOVE" Value="Disinstallazione di RustBind" Order="104" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREMOVE" Value="Attendi mentre RustBind viene rimosso." Order="105" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSSTATUS" Value="Stato:" Order="106" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLHEADING" Value="RustBind è stato installato correttamente" Order="107" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLBODY" Value="Puoi aprire RustBind dal collegamento nel Menu Start o dalla tray di sistema. Fai clic su Fine per chiudere." Order="108" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRHEADING" Value="RustBind è stato riparato correttamente" Order="109" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRBODY" Value="Fai clic su Fine per chiudere." Order="110" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEHEADING" Value="RustBind è stato rimosso" Order="111" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEBODY" Value="Le regole e i file di configurazione nel tuo profilo utente sono stati conservati. Fai clic su Fine per chiudere." Order="112" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRLAUNCHCHECKBOX" Value="Avvia RustBind" Order="113" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALHEADING" Value="Impossibile completare l'installazione di RustBind" Order="114" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALBODY" Value="Si è verificato un errore durante l'installazione. Le modifiche sono state annullate. Chiudi e riprova, oppure controlla il registro di installazione." Order="115" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITHEADING" Value="Installazione di RustBind annullata" Order="116" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITBODY" Value="RustBind non è stato installato. Fai clic su Fine per chiudere." Order="117" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCELCONFIRM" Value="Vuoi davvero annullare l'installazione di RustBind?" Order="118" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEHEADING" Value="Alcuni file di RustBind sono in uso" Order="119" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEBODY" Value="Le applicazioni seguenti stanno usando file necessari all'installazione. Chiudile e fai clic su Riprova, oppure fai clic su Ignora per continuare." Order="120" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMHEADING" Value="File di RustBind in uso" Order="121" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMBODY" Value="Le applicazioni seguenti stanno usando file necessari all'installazione. Scegli come continuare." Order="122" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMUSE" Value="Chiudi automaticamente queste applicazioni e prova a riavviarle al termine dell'installazione" Order="123" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMDONOTUSE" Value="Non chiudere queste applicazioni (potrebbe essere necessario un riavvio)" Order="124" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEHEADING" Value="Cambia cartella di installazione" Order="125" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEBODY" Value="Seleziona una cartella dall'elenco o digita un percorso qui sotto." Order="126" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSECOMBOLABEL" Value="Cartella:" Order="127" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEPATHLABEL" Value="Cartella:" Order="128" Condition="UI_LANG = &quot;it&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRSETUPTITLE" Value="Installation de RustBind" Order="129" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNEXT" Value="Suivant &gt;" Order="130" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBACK" Value="&lt; Précédent" Order="131" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCEL" Value="Annuler" Order="132" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFINISH" Value="Terminer" Order="133" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALL" Value="Installer" Order="134" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREPAIR" Value="Réparer" Order="135" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREMOVE" Value="Désinstaller" Order="136" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSE" Value="Parcourir..." Order="137" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRETRY" Value="Réessayer" Order="138" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRIGNORE" Value="Ignorer" Order="139" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXIT" Value="Quitter" Order="140" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRYES" Value="Oui" Order="141" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNO" Value="Non" Order="142" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRABORT" Value="Abandonner" Order="143" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEHEADING" Value="Bienvenue dans RustBind" Order="144" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEBODY" Value="RustBind associe des raccourcis globaux à des actions clavier, texte et souris. Il s'exécute dans la zone de notification et conserve votre configuration dans votre profil utilisateur. Cliquez sur Suivant pour continuer." Order="145" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMENOTE" Value="S'installe uniquement pour votre compte Windows, sans droits d'administrateur. Licence MIT (LICENSE.txt est installé avec le programme)." Order="146" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRHEADING" Value="Choisissez le dossier d'installation" Order="147" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRBODY" Value="RustBind sera installé dans le dossier ci-dessous pour votre compte. Saisissez un autre chemin ou cliquez sur Parcourir pour choisir un autre dossier." Order="148" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSHEADING" Value="Choisissez vos options" Order="149" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSBODY" Value="Sélectionnez les options souhaitées, puis cliquez sur Suivant." Order="150" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESKTOPSHORTCUT" Value="Créer un raccourci sur le Bureau" Order="151" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRAUTOSTART" Value="Démarrer RustBind automatiquement à l'ouverture de ma session Windows" Order="152" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRADDTOPATH" Value="Ajouter RustBind au PATH de l'utilisateur pour utiliser rustbindctl dans n'importe quel terminal" Order="153" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRALWAYSINCLUDED" Value="Toujours inclus : daemon de la zone de notification, configurateur, outil en ligne de commande, raccourci dans le menu Démarrer et licence." Order="154" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESTINATIONLABEL" Value="Destination :" Order="155" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLHEADING" Value="Prêt à installer RustBind" Order="156" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLBODY" Value="L'installateur va installer RustBind dans le dossier indiqué ci-dessous. Cliquez sur Installer pour commencer. Si RustBind est en cours d'exécution, il sera d'abord fermé." Order="157" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRHEADING" Value="Prêt à réparer RustBind" Order="158" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRBODY" Value="L'installateur va réinstaller les fichiers de RustBind. Vos règles et paramètres sont conservés. Cliquez sur Réparer pour continuer." Order="159" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEHEADING" Value="Prêt à désinstaller RustBind" Order="160" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEBODY" Value="L'installateur va supprimer RustBind de votre compte. Vos règles et fichiers de configuration dans votre profil utilisateur sont conservés. Cliquez sur Désinstaller pour continuer." Order="161" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEHEADING" Value="RustBind est déjà installé" Order="162" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEBODY" Value="Choisissez l'action à effectuer. Réparer réinstalle les fichiers du programme et conserve vos règles et paramètres. Désinstaller supprime RustBind mais conserve vos règles et fichiers de configuration." Order="163" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGINSTALL" Value="Installation de RustBind" Order="164" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYINSTALL" Value="Veuillez patienter pendant l'installation de RustBind." Order="165" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREPAIR" Value="Réparation de RustBind" Order="166" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREPAIR" Value="Veuillez patienter pendant la réparation de RustBind." Order="167" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREMOVE" Value="Désinstallation de RustBind" Order="168" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREMOVE" Value="Veuillez patienter pendant la suppression de RustBind." Order="169" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSSTATUS" Value="État :" Order="170" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLHEADING" Value="RustBind a été installé avec succès" Order="171" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLBODY" Value="Vous pouvez ouvrir RustBind depuis le raccourci du menu Démarrer ou depuis la zone de notification. Cliquez sur Terminer pour fermer." Order="172" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRHEADING" Value="RustBind a été réparé avec succès" Order="173" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRBODY" Value="Cliquez sur Terminer pour fermer." Order="174" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEHEADING" Value="RustBind a été supprimé" Order="175" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEBODY" Value="Vos règles et fichiers de configuration dans votre profil utilisateur ont été conservés. Cliquez sur Terminer pour fermer." Order="176" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRLAUNCHCHECKBOX" Value="Lancer RustBind" Order="177" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALHEADING" Value="L'installation de RustBind n'a pas pu se terminer" Order="178" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALBODY" Value="Une erreur s'est produite pendant l'installation. Les modifications ont été annulées. Fermez l'installateur et réessayez, ou consultez le journal d'installation." Order="179" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITHEADING" Value="Installation de RustBind annulée" Order="180" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITBODY" Value="RustBind n'a pas été installé. Cliquez sur Terminer pour fermer." Order="181" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCELCONFIRM" Value="Voulez-vous vraiment annuler l'installation de RustBind ?" Order="182" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEHEADING" Value="Certains fichiers de RustBind sont en cours d'utilisation" Order="183" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEBODY" Value="Les applications suivantes utilisent des fichiers nécessaires à l'installation. Fermez-les et cliquez sur Réessayer, ou cliquez sur Ignorer pour continuer." Order="184" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMHEADING" Value="Fichiers de RustBind en cours d'utilisation" Order="185" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMBODY" Value="Les applications suivantes utilisent des fichiers nécessaires à l'installation. Choisissez comment continuer." Order="186" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMUSE" Value="Fermer automatiquement ces applications et tenter de les redémarrer une fois l'installation terminée" Order="187" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMDONOTUSE" Value="Ne pas fermer ces applications (un redémarrage peut être nécessaire)" Order="188" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEHEADING" Value="Changer le dossier d'installation" Order="189" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEBODY" Value="Sélectionnez un dossier dans la liste ou saisissez un chemin ci-dessous." Order="190" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSECOMBOLABEL" Value="Regarder dans :" Order="191" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEPATHLABEL" Value="Dossier :" Order="192" Condition="UI_LANG = &quot;fr&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRSETUPTITLE" Value="RustBind-Setup" Order="193" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNEXT" Value="Weiter &gt;" Order="194" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBACK" Value="&lt; Zurück" Order="195" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCEL" Value="Abbrechen" Order="196" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFINISH" Value="Fertig stellen" Order="197" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALL" Value="Installieren" Order="198" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREPAIR" Value="Reparieren" Order="199" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREMOVE" Value="Deinstallieren" Order="200" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSE" Value="Durchsuchen..." Order="201" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRETRY" Value="Wiederholen" Order="202" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRIGNORE" Value="Ignorieren" Order="203" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXIT" Value="Beenden" Order="204" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRYES" Value="Ja" Order="205" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNO" Value="Nein" Order="206" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRABORT" Value="Abbrechen" Order="207" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEHEADING" Value="Willkommen bei RustBind" Order="208" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEBODY" Value="RustBind ordnet globalen Tastenkürzeln Aktionen für Tastatur, Text und Maus zu. Das Programm läuft im Infobereich der Taskleiste und speichert Ihre Konfiguration in Ihrem Benutzerprofil. Klicken Sie auf Weiter, um fortzufahren." Order="209" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMENOTE" Value="Wird nur für Ihr Windows-Benutzerkonto installiert – keine Administratorrechte erforderlich. MIT-Lizenz (LICENSE.txt wird mitinstalliert)." Order="210" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRHEADING" Value="Installationsordner wählen" Order="211" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRBODY" Value="RustBind wird für Ihr Konto im unten angegebenen Ordner installiert. Geben Sie einen anderen Pfad ein oder klicken Sie auf Durchsuchen, um einen anderen Ordner zu wählen." Order="212" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSHEADING" Value="Optionen wählen" Order="213" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSBODY" Value="Wählen Sie die gewünschten Extras und klicken Sie dann auf Weiter." Order="214" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESKTOPSHORTCUT" Value="Verknüpfung auf dem Desktop erstellen" Order="215" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRAUTOSTART" Value="RustBind automatisch bei der Windows-Anmeldung starten" Order="216" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRADDTOPATH" Value="RustBind zum Benutzer-PATH hinzufügen, damit rustbindctl in jedem Terminal funktioniert" Order="217" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRALWAYSINCLUDED" Value="Immer enthalten: Hintergrundprogramm, Konfigurator, Befehlszeilenprogramm, Startmenü-Verknüpfung und Lizenz." Order="218" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESTINATIONLABEL" Value="Zielordner:" Order="219" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLHEADING" Value="Bereit zur Installation von RustBind" Order="220" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLBODY" Value="Das Setup installiert RustBind im unten angezeigten Ordner. Klicken Sie auf Installieren, um zu beginnen. Wenn RustBind läuft, wird es zuvor beendet." Order="221" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRHEADING" Value="Bereit zur Reparatur von RustBind" Order="222" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRBODY" Value="Das Setup installiert die Programmdateien von RustBind neu. Ihre Regeln und Einstellungen bleiben erhalten. Klicken Sie auf Reparieren, um fortzufahren." Order="223" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEHEADING" Value="Bereit zur Deinstallation von RustBind" Order="224" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEBODY" Value="Das Setup entfernt RustBind aus Ihrem Benutzerkonto. Ihre Regeln und Konfigurationsdateien in Ihrem Benutzerprofil bleiben erhalten. Klicken Sie auf Deinstallieren, um fortzufahren." Order="225" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEHEADING" Value="RustBind ist bereits installiert" Order="226" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEBODY" Value="Wählen Sie, was Sie tun möchten. Reparieren installiert die Programmdateien neu und behält Ihre Regeln und Einstellungen. Deinstallieren entfernt RustBind und behält Ihre Regeln und Konfigurationsdateien." Order="227" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGINSTALL" Value="RustBind wird installiert" Order="228" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYINSTALL" Value="Bitte warten Sie, während RustBind installiert wird." Order="229" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREPAIR" Value="RustBind wird repariert" Order="230" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREPAIR" Value="Bitte warten Sie, während RustBind repariert wird." Order="231" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREMOVE" Value="RustBind wird entfernt" Order="232" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREMOVE" Value="Bitte warten Sie, während RustBind entfernt wird." Order="233" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSSTATUS" Value="Status:" Order="234" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLHEADING" Value="RustBind wurde erfolgreich installiert" Order="235" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLBODY" Value="Sie können RustBind über die Startmenü-Verknüpfung oder den Infobereich öffnen. Klicken Sie auf Fertig stellen, um das Setup zu schließen." Order="236" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRHEADING" Value="RustBind wurde erfolgreich repariert" Order="237" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRBODY" Value="Klicken Sie auf Fertig stellen, um das Setup zu schließen." Order="238" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEHEADING" Value="RustBind wurde entfernt" Order="239" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEBODY" Value="Ihre Regeln und Konfigurationsdateien in Ihrem Benutzerprofil wurden beibehalten. Klicken Sie auf Fertig stellen, um das Setup zu schließen." Order="240" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRLAUNCHCHECKBOX" Value="RustBind starten" Order="241" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALHEADING" Value="RustBind-Setup konnte nicht abgeschlossen werden" Order="242" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALBODY" Value="Beim Setup ist ein Fehler aufgetreten. Änderungen wurden zurückgenommen. Schließen Sie das Setup und versuchen Sie es erneut, oder prüfen Sie das Installationsprotokoll." Order="243" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITHEADING" Value="RustBind-Setup wurde abgebrochen" Order="244" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITBODY" Value="RustBind wurde nicht installiert. Klicken Sie auf Fertig stellen, um das Setup zu schließen." Order="245" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCELCONFIRM" Value="Möchten Sie das RustBind-Setup wirklich abbrechen?" Order="246" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEHEADING" Value="Einige RustBind-Dateien werden verwendet" Order="247" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEBODY" Value="Die folgenden Anwendungen verwenden Dateien, die das Setup benötigt. Schließen Sie sie und klicken Sie auf Wiederholen, oder klicken Sie auf Ignorieren, um fortzufahren." Order="248" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMHEADING" Value="RustBind-Dateien werden verwendet" Order="249" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMBODY" Value="Die folgenden Anwendungen verwenden Dateien, die das Setup benötigt. Wählen Sie, wie Sie fortfahren möchten." Order="250" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMUSE" Value="Diese Anwendungen automatisch schließen und nach Abschluss des Setups neu starten" Order="251" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMDONOTUSE" Value="Diese Anwendungen nicht schließen (möglicherweise ist ein Neustart erforderlich)" Order="252" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEHEADING" Value="Installationsordner ändern" Order="253" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEBODY" Value="Wählen Sie einen Ordner aus der Liste oder geben Sie unten einen Pfad ein." Order="254" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSECOMBOLABEL" Value="Suchen in:" Order="255" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEPATHLABEL" Value="Ordner:" Order="256" Condition="UI_LANG = &quot;de&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRSETUPTITLE" Value="Instalación de RustBind" Order="257" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNEXT" Value="Siguiente &gt;" Order="258" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBACK" Value="&lt; Atrás" Order="259" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCEL" Value="Cancelar" Order="260" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFINISH" Value="Finalizar" Order="261" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALL" Value="Instalar" Order="262" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREPAIR" Value="Reparar" Order="263" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRREMOVE" Value="Desinstalar" Order="264" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSE" Value="Examinar..." Order="265" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRETRY" Value="Reintentar" Order="266" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRIGNORE" Value="Omitir" Order="267" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXIT" Value="Salir" Order="268" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRYES" Value="Sí" Order="269" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRNO" Value="No" Order="270" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRABORT" Value="Anular" Order="271" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEHEADING" Value="Bienvenido a RustBind" Order="272" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMEBODY" Value="RustBind asigna atajos globales a acciones de teclado, texto y ratón. Se ejecuta en la bandeja del sistema y guarda la configuración en su perfil de usuario. Haga clic en Siguiente para continuar." Order="273" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRWELCOMENOTE" Value="Se instala solo para su cuenta de Windows, sin permisos de administrador. Licencia MIT (LICENSE.txt se instala con el programa)." Order="274" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRHEADING" Value="Elija la carpeta de instalación" Order="275" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRINSTALLDIRBODY" Value="RustBind se instalará en la carpeta siguiente para su cuenta. Escriba otra ruta o haga clic en Examinar para elegir otra carpeta." Order="276" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSHEADING" Value="Elija sus opciones" Order="277" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STROPTIONSBODY" Value="Seleccione las opciones que desee y haga clic en Siguiente." Order="278" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESKTOPSHORTCUT" Value="Crear un acceso directo en el Escritorio" Order="279" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRAUTOSTART" Value="Iniciar RustBind automáticamente al iniciar sesión en Windows" Order="280" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRADDTOPATH" Value="Agregar RustBind al PATH del usuario para usar rustbindctl desde cualquier terminal" Order="281" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRALWAYSINCLUDED" Value="Siempre incluidos: daemon de la bandeja, configurador, herramienta de línea de comandos, acceso directo en el Menú Inicio y licencia." Order="282" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRDESTINATIONLABEL" Value="Destino:" Order="283" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLHEADING" Value="Listo para instalar RustBind" Order="284" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYINSTALLBODY" Value="El instalador copiará RustBind en la carpeta indicada abajo. Haga clic en Instalar para empezar. Si RustBind está en ejecución, se cerrará primero." Order="285" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRHEADING" Value="Listo para reparar RustBind" Order="286" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREPAIRBODY" Value="El instalador reinstalará los archivos de RustBind. Sus reglas y ajustes se conservan. Haga clic en Reparar para continuar." Order="287" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEHEADING" Value="Listo para desinstalar RustBind" Order="288" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRVERIFYREMOVEBODY" Value="El instalador quitará RustBind de su cuenta. Sus reglas y archivos de configuración en su perfil de usuario se conservan. Haga clic en Desinstalar para continuar." Order="289" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEHEADING" Value="RustBind ya está instalado" Order="290" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRMAINTENANCEBODY" Value="Elija qué desea hacer. Reparar reinstala los archivos del programa y conserva sus reglas y ajustes. Desinstalar quita RustBind pero conserva sus reglas y archivos de configuración." Order="291" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGINSTALL" Value="Instalando RustBind" Order="292" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYINSTALL" Value="Espere mientras se instala RustBind." Order="293" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREPAIR" Value="Reparando RustBind" Order="294" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREPAIR" Value="Espere mientras se repara RustBind." Order="295" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSHEADINGREMOVE" Value="Desinstalando RustBind" Order="296" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSBODYREMOVE" Value="Espere mientras se desinstala RustBind." Order="297" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRPROGRESSSTATUS" Value="Estado:" Order="298" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLHEADING" Value="RustBind se instaló correctamente" Order="299" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITINSTALLBODY" Value="Puede abrir RustBind desde el acceso directo del Menú Inicio o desde la bandeja del sistema. Haga clic en Finalizar para cerrar." Order="300" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRHEADING" Value="RustBind se reparó correctamente" Order="301" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREPAIRBODY" Value="Haga clic en Finalizar para cerrar." Order="302" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEHEADING" Value="RustBind se desinstaló" Order="303" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STREXITREMOVEBODY" Value="Sus reglas y archivos de configuración en su perfil de usuario se conservaron. Haga clic en Finalizar para cerrar." Order="304" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRLAUNCHCHECKBOX" Value="Iniciar RustBind" Order="305" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALHEADING" Value="No se pudo completar la instalación de RustBind" Order="306" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFATALBODY" Value="Se produjo un error durante la instalación. Los cambios se revirtieron. Cierre el instalador e inténtelo de nuevo o consulte el registro de instalación." Order="307" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITHEADING" Value="Instalación de RustBind cancelada" Order="308" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRUSEREXITBODY" Value="RustBind no se instaló. Haga clic en Finalizar para cerrar." Order="309" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRCANCELCONFIRM" Value="¿Seguro que desea cancelar la instalación de RustBind?" Order="310" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEHEADING" Value="Algunos archivos de RustBind están en uso" Order="311" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRFILESINUSEBODY" Value="Las siguientes aplicaciones están usando archivos que necesita el instalador. Ciérrelas y haga clic en Reintentar, o haga clic en Omitir para continuar." Order="312" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMHEADING" Value="Archivos de RustBind en uso" Order="313" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMBODY" Value="Las siguientes aplicaciones están usando archivos que necesita el instalador. Elija cómo continuar." Order="314" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMUSE" Value="Cerrar automáticamente estas aplicaciones e intentar reiniciarlas al finalizar la instalación" Order="315" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRRMDONOTUSE" Value="No cerrar estas aplicaciones (puede ser necesario reiniciar)" Order="316" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEHEADING" Value="Cambiar carpeta de instalación" Order="317" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEBODY" Value="Seleccione una carpeta de la lista o escriba una ruta abajo." Order="318" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSECOMBOLABEL" Value="Buscar en:" Order="319" Condition="UI_LANG = &quot;es&quot;" />
+    <Publish Dialog="LanguageDlg" Control="Next" Property="STRBROWSEPATHLABEL" Value="Carpeta:" Order="320" Condition="UI_LANG = &quot;es&quot;" />
+</Include>
