@@ -43,10 +43,11 @@ RustBind separates always-on background execution from configuration into two co
 
 ## Key Features
 
-- **Keyboard & Mouse Automation (`schema_version = 1`)**:
+- **Keyboard & Mouse Automation (`schema_version = 2`, automatic migration from v1)**:
   - Hotkey triggers via `RegisterHotKey` with additive pass-through modifier support.
   - Action sequences supporting `KeyClick`, `KeyChord` (ordered modifier press + key + reverse release), `KeyDown`, `KeyUp`, Unicode `SendText` (UTF-16 surrogate aware, with optional slow character-by-character typing), deterministic `Delay`, and mouse actions (`MouseClick`, `MouseDown`, `MouseUp`, `MouseScroll`, relative `MouseMove`, composed `MouseDrag`).
   - First-run template wizard (blank / Coding / Gaming), unsaved-change summary, periodic recovery draft, configuration snapshots with restore, built-in guide, and a "Why isn't it running?" panel in Security.
+  - Bounded `Repeat` action (1-20 key clicks) and `ToggleKey` latch action with guaranteed key release through the pressed-key registry on kill-switch and cancellation.
   - UI dry-run button on each rule: validates the rule and reports actions, generated events, explicit delay and safety-budget result without sending any input.
   - Per-rule modifier-release option (`wait_for_modifier_release`) defaulting to macOS-style remapper behavior.
 - **Rules, Multi-Group Assignment & Process Context**:
@@ -69,6 +70,7 @@ RustBind separates always-on background execution from configuration into two co
   - **Fail-closed startup & reload**: invalid configuration files or an unavailable `kill_switch` (`Ctrl+Alt+Shift+F12` by default) place the daemon in `Error` state with zero active rules without modifying the original file.
   - **Circuit breakers**: max 256 actions/sequence, max 1024 characters for `SendText`, sliding-window rate limiter (`1..=100` events/sec), optional per-rule safety budgets, single active sequence at a time, atomic cancellation, automatic release of pressed keys, and auto-suspend on session lock/inactivity (`GetLastInputInfo`, `WTSRegisterSessionNotification`).
   - **Static safety gate**: `cargo xtask safety-check` runs in CI and verifies that no script-language files are tracked and that forbidden Win32 APIs (hooks, process injection, remote memory, process creation) are absent from Rust code; `ShellExecuteW` is allowed only for documented folder/URL opens.
+  - **Schema migration & shared localization**: config loading migrates `schema_version = 1` to v2 automatically; the language registry in `rustbind::localization` is shared between UI and daemon tray, while UI modals live in a dedicated module.
   - **Privacy-first logs & errors**: `SendText` payloads and config values are never written to logs, panic messages, or `ConfigError` output.
   - **Hardened local IPC**: Named Pipe (`\\.\pipe\RustBind-IPC-<UserSID>`) restricted via SDDL DACL to the current user (`TokenUser`) and `PIPE_REJECT_REMOTE_CLIENTS`, accepting only `GetStatus`, `Suspend`, `ReloadConfig`, and `Resume`.
   - **Explicit v1 scope limits**: No `SetWindowsHookEx` (`WH_KEYBOARD_LL`), no single-key remapping without `RegisterHotKey`, no `LaunchProcess` rule action, no memory reading/writing, and no timing randomization/jitter.

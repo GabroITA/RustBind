@@ -99,6 +99,11 @@ pub enum InputAction {
         dx: i32,
         dy: i32,
     },
+    /// Ripetizione limitata di un click tasto (`count` compreso tra 1 e `MAX_REPEAT_COUNT`).
+    Repeat { key: VirtualKey, count: u32 },
+    /// Toggle/latch di un tasto: al primo trigger preme, al successivo rilascia.
+    /// Il rilascio è garantito dal registro `pressed_keys` su kill-switch e uscita.
+    ToggleKey { key: VirtualKey },
 }
 
 impl fmt::Debug for InputAction {
@@ -147,6 +152,12 @@ impl fmt::Debug for InputAction {
                 .field("dx", dx)
                 .field("dy", dy)
                 .finish(),
+            Self::Repeat { key, count } => f
+                .debug_struct("Repeat")
+                .field("key", key)
+                .field("count", count)
+                .finish(),
+            Self::ToggleKey { key } => f.debug_struct("ToggleKey").field("key", key).finish(),
         }
     }
 }

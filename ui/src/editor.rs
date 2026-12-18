@@ -48,6 +48,8 @@ pub enum NewActionKind {
     MouseScroll,
     MouseMove,
     MouseDrag,
+    Repeat,
+    ToggleKey,
 }
 
 /// Stato di caricamento del file `config.toml` su disco.
@@ -1616,6 +1618,13 @@ impl EditorState {
                 dx: 50,
                 dy: 0,
             },
+            NewActionKind::Repeat => InputAction::Repeat {
+                key: VirtualKey::KeyA,
+                count: 3,
+            },
+            NewActionKind::ToggleKey => InputAction::ToggleKey {
+                key: VirtualKey::KeyA,
+            },
         };
         rule.actions.push(action);
         true
@@ -2402,17 +2411,17 @@ key = "B"
 
         let mut editor = EditorState::from_path(Some(cfg_path.clone()), None);
         assert_eq!(editor.file_kind, LoadedFileKind::Valid);
-        assert_eq!(editor.draft.schema_version, 1);
+        assert_eq!(editor.draft.schema_version, 2);
 
         assert!(editor.add_action(0, NewActionKind::MouseClick));
         assert!(editor.add_action(0, NewActionKind::MouseScroll));
         assert!(editor.add_action(0, NewActionKind::MouseMove));
-        assert_eq!(editor.draft.schema_version, 1);
+        assert_eq!(editor.draft.schema_version, 2);
         assert!(editor.validate_live().is_ok());
         assert!(editor.save().is_ok());
 
         let reloaded = ConfigManager::load_from_file(&cfg_path).unwrap();
-        assert_eq!(reloaded.schema_version, 1);
+        assert_eq!(reloaded.schema_version, 2);
         assert_eq!(reloaded.rules[0].actions.len(), 4);
 
         // Importazione azioni da un'altra regola via drag & drop

@@ -360,9 +360,20 @@ impl ConfigManager {
                             });
                         }
                     }
+                    InputAction::Repeat { count, .. } => {
+                        if !(1..=crate::core::MAX_REPEAT_COUNT).contains(count) {
+                            return Err(ConfigError::InvalidRepeatCount {
+                                rule_id: rule.id.clone(),
+                                min: 1,
+                                max: crate::core::MAX_REPEAT_COUNT,
+                                found: *count,
+                            });
+                        }
+                    }
                     InputAction::KeyClick { .. }
                     | InputAction::KeyDown { .. }
                     | InputAction::KeyUp { .. }
+                    | InputAction::ToggleKey { .. }
                     | InputAction::MouseClick { .. }
                     | InputAction::MouseDown { .. }
                     | InputAction::MouseUp { .. } => {}
@@ -492,6 +503,20 @@ impl ConfigManager {
     pub fn load_from_str(content: &str) -> Result<Config, ConfigError> {
         let mut config: Config = toml::from_str(content)
             .map_err(|err| ConfigError::from_toml_de_error(&err, content))?;
+        if config.schema_version == 1 {
+            // Migrazione schema v1 -> v2: struttura compatibile, i nuovi campi hanno default.
+            let mut value: toml::Value = toml::from_str(content)
+                .map_err(|err| ConfigError::from_toml_de_error(&err, content))?;
+            if let Some(table) = value.as_table_mut() {
+                table.insert(
+                    "schema_version".to_string(),
+                    toml::Value::Integer(i64::from(CURRENT_SCHEMA_VERSION)),
+                );
+            }
+            config = value
+                .try_into()
+                .map_err(|err| ConfigError::from_toml_de_error(&err, content))?;
+        }
         Self::normalize_group_lists(&mut config);
         Self::validate(&config)?;
         Ok(config)
@@ -682,5 +707,29 @@ mod tests {
         ConfigManager::clear_recovery_draft_at(&recovery);
         assert!(ConfigManager::load_recovery_draft_from(&recovery).is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn schema_v1_migrates_and_repeat_toggle_validate() {
+        let v1 = "schema_version = 1\n";
+        let migrated = ConfigManager::load_from_str(v1).expect("migrazione v1");
+        assert_eq!(migrated.schema_version, 2);
+
+        let make = |action: &str| {
+            format!(
+                "schema_version = 2\n\n[[rules]]\nid = \"r1\"\nname = \"R1\"\ngroups = [\"default\"]\n\n[rules.trigger]\ntype = \"hotkey\"\nbinding = \"Ctrl+A\"\n\n[[rules.actions]]\n{action}\n"
+            )
+        };
+        assert!(ConfigManager::load_from_str(&make("type = \"toggle_key\"\nkey = \"B\"")).is_ok());
+        let ok = ConfigManager::load_from_str(&make("type = \"repeat\"\nkey = \"B\"\ncount = 3"))
+            .expect("repeat valido");
+        assert_eq!(
+            crate::engine::circuit_breaker::count_sequence_events(&ok.rules[0].actions),
+            6
+        );
+        assert!(matches!(
+            ConfigManager::load_from_str(&make("type = \"repeat\"\nkey = \"B\"\ncount = 21")),
+            Err(ConfigError::InvalidRepeatCount { .. })
+        ));
     }
 }

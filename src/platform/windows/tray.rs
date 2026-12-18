@@ -97,30 +97,8 @@ pub fn parse_tray_event(msg: u32, lparam: usize) -> Option<TrayEvent> {
     }
 }
 
-/// Lingua usata dal daemon per tooltip e voci del menu tray (allineata a `preferences.toml`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TrayLanguage {
-    #[default]
-    English,
-    Italian,
-    French,
-    German,
-    Spanish,
-}
-
-impl TrayLanguage {
-    /// Converte il codice lingua persistito da `rustbind-ui` (`en`, `it`, `fr`, `de`, `es`).
-    pub fn from_code(code: &str) -> Option<Self> {
-        match code.trim().to_ascii_lowercase().as_str() {
-            "en" => Some(Self::English),
-            "it" => Some(Self::Italian),
-            "fr" => Some(Self::French),
-            "de" => Some(Self::German),
-            "es" => Some(Self::Spanish),
-            _ => None,
-        }
-    }
-}
+/// Lingua usata dal daemon per tooltip e voci del menu tray (registro condiviso).
+pub use crate::localization::Language as TrayLanguage;
 
 /// Estrae la lingua salvata dal contenuto TOML di `preferences.toml` (default: Inglese).
 pub fn parse_language_from_preferences_toml(content: &str) -> TrayLanguage {

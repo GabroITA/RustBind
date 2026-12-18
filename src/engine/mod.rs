@@ -29,7 +29,7 @@ mod tests {
 
     fn make_test_config() -> Config {
         Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),

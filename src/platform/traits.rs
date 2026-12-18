@@ -307,6 +307,8 @@ impl InputSender for MockPlatform {
             InputAction::KeyClick { .. }
             | InputAction::KeyChord { .. }
             | InputAction::MouseDrag { .. }
+            | InputAction::Repeat { .. }
+            | InputAction::ToggleKey { .. }
             | InputAction::SendText { .. }
             | InputAction::MouseClick { .. }
             | InputAction::MouseScroll { .. }

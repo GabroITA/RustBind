@@ -16,7 +16,7 @@ pub use rule::{
 };
 
 // Costanti di sicurezza e limiti di sistema validati rigorosamente
-pub const CURRENT_SCHEMA_VERSION: u32 = 1;
+pub const CURRENT_SCHEMA_VERSION: u32 = 2;
 pub const MAX_ACTIONS_PER_SEQUENCE: usize = 256;
 pub const MAX_SEND_TEXT_LENGTH: usize = 1024;
 pub const MIN_DELAY_MS: u64 = 1;
@@ -33,6 +33,7 @@ pub const MAX_RULE_EVENTS_BUDGET: u32 = 100_000;
 pub const MAX_RULE_TOTAL_DELAY_BUDGET_MS: u64 = 3_600_000;
 pub const MAX_AUTO_SUSPEND_IDLE_SECONDS: u64 = 86_400;
 pub const SLOW_SEND_TEXT_DELAY_MS: u64 = 50;
+pub const MAX_REPEAT_COUNT: u32 = 20;
 
 #[cfg(test)]
 mod tests {

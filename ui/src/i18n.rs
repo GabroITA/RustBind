@@ -23,35 +23,32 @@ impl Language {
         Language::Spanish,
     ];
 
-    pub fn code(self) -> &'static str {
+    fn shared(self) -> rustbind::localization::Language {
         match self {
-            Self::English => "en",
-            Self::Italian => "it",
-            Self::French => "fr",
-            Self::German => "de",
-            Self::Spanish => "es",
+            Self::English => rustbind::localization::Language::English,
+            Self::Italian => rustbind::localization::Language::Italian,
+            Self::French => rustbind::localization::Language::French,
+            Self::German => rustbind::localization::Language::German,
+            Self::Spanish => rustbind::localization::Language::Spanish,
         }
     }
 
+    pub fn code(self) -> &'static str {
+        self.shared().code()
+    }
+
     pub fn from_code(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "en" | "english" => Some(Self::English),
-            "it" | "italiano" => Some(Self::Italian),
-            "fr" | "français" | "francais" => Some(Self::French),
-            "de" | "deutsch" => Some(Self::German),
-            "es" | "español" | "espanol" => Some(Self::Spanish),
-            _ => None,
+        match rustbind::localization::Language::from_code(raw)? {
+            rustbind::localization::Language::English => Some(Self::English),
+            rustbind::localization::Language::Italian => Some(Self::Italian),
+            rustbind::localization::Language::French => Some(Self::French),
+            rustbind::localization::Language::German => Some(Self::German),
+            rustbind::localization::Language::Spanish => Some(Self::Spanish),
         }
     }
 
     pub fn display_name(self) -> &'static str {
-        match self {
-            Self::English => "English",
-            Self::Italian => "Italiano",
-            Self::French => "Français",
-            Self::German => "Deutsch",
-            Self::Spanish => "Español",
-        }
+        self.shared().display_name()
     }
 
     pub fn s(self) -> &'static UiStrings {
@@ -1152,6 +1149,12 @@ impl Language {
             }
             InputAction::KeyDown { key } => format!("{}. KeyDown: {}", idx + 1, key.as_str()),
             InputAction::KeyUp { key } => format!("{}. KeyUp: {}", idx + 1, key.as_str()),
+            InputAction::Repeat { key, count } => {
+                format!("{}. Repeat: {} x{}", idx + 1, key.as_str(), count)
+            }
+            InputAction::ToggleKey { key } => {
+                format!("{}. ToggleKey: {}", idx + 1, key.as_str())
+            }
             InputAction::Delay { milliseconds } => {
                 format!("{}. Delay: {} ms", idx + 1, milliseconds)
             }

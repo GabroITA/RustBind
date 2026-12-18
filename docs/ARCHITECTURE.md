@@ -426,5 +426,11 @@ xtask/                          # Workspace build/packaging/install CLI (`cargo 
   - `DEBUG`/`TRACE` levels: **NEVER** include `SendText` payloads or typed character sequences, preventing accidental logging of passwords, emails, or personal data.
   - **Configuration Error Privacy (`ConfigError`)**: Errors produced by TOML parsing and validation **NEVER** include file text snippets or config values (`SendText` payloads, tokens, or out-of-range numeric values). Only the generic error category (syntax error, unknown field, out-of-bounds value) and line/column coordinates are exposed so neither `format!("{err}")` nor `format!("{err:?}")` can leak sensitive data into logs or UI error states.
   - **Panic Hook Privacy & Sanitization**: The daemon installs a custom panic hook logging solely source location (`file:line`) and generic error category, excluding panic payloads/messages to prevent secret leakage, performs best-effort tray icon cleanup (`NIM_DELETE`), and terminates the process.
+## 7. Schema Migration, Localization and Actions (v2)
+
+- **Config schema v2**: `ConfigManager::load_from_str` automatically migrates `schema_version = 1` documents to v2 (new fields use defaults); unsupported versions still fail closed.
+- **Shared localization registry**: `rustbind::localization::Language` is the single language registry shared by UI and daemon tray; UI-specific strings stay in `ui/src/i18n.rs` and UI modals are isolated in `ui/src/modals.rs`.
+- **Bounded actions**: `Repeat { key, count }` is limited to `1..=20`; `ToggleKey { key }` uses the existing pressed-key registry so kill-switch and cancellation always release latched keys.
+
 - **Pre-Logging Single-Instance Check**:
   - The Named Mutex check (`Local\RustBind_Daemon_SingleInstance`) runs before initializing the file logger. If another instance is already running, the process exits immediately with code `2` without opening or writing to the log file.

@@ -134,6 +134,15 @@ pub enum ConfigError {
         "La regola '{rule_id}' specifica uno spostamento relativo mouse non valido (delta non nullo entro ±{max} px)"
     )]
     InvalidMouseMove { rule_id: String, max: i32 },
+    #[error(
+        "Conteggio Repeat non valido per la regola '{rule_id}': {found} (ammesso {min}..={max})"
+    )]
+    InvalidRepeatCount {
+        rule_id: String,
+        min: u32,
+        max: u32,
+        found: u32,
+    },
 
     #[error(
         "Valore di max_events_per_second fuori dai limiti consentiti (intervallo consentito: {min}..={max})"

@@ -482,6 +482,39 @@ impl InputSender for WindowsInputSender {
                 let inputs = [Self::make_mouse_move_input(*dx, *dy)];
                 self.send_inputs_batch(&inputs)?;
             }
+            InputAction::Repeat { key, count } => {
+                for _ in 0..*count {
+                    if cancel_flag.load(Ordering::Relaxed) {
+                        let _ = self.release_pressed_keys();
+                        return Err(PlatformError::ExecutionCancelled);
+                    }
+                    let inputs = [
+                        Self::make_virtual_key_input(*key, false),
+                        Self::make_virtual_key_input(*key, true),
+                    ];
+                    self.send_inputs_batch(&inputs)?;
+                }
+            }
+            InputAction::ToggleKey { key } => {
+                let is_pressed = {
+                    let pressed = self
+                        .pressed_keys
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    pressed.contains(key)
+                };
+                let inputs = [Self::make_virtual_key_input(*key, is_pressed)];
+                self.send_inputs_batch(&inputs)?;
+                let mut pressed = self
+                    .pressed_keys
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if is_pressed {
+                    pressed.remove(key);
+                } else {
+                    pressed.insert(*key);
+                }
+            }
             InputAction::MouseDrag { button, dx, dy } => {
                 let inputs = [
                     Self::make_mouse_button_input(*button, false),

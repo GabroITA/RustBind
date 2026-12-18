@@ -53,7 +53,7 @@ key = "Tab"
 "#;
 
         let config = ConfigManager::load_from_str(toml_content).unwrap();
-        assert_eq!(config.schema_version, 1);
+        assert_eq!(config.schema_version, 2);
         assert_eq!(
             config.settings.kill_switch.to_string(),
             "Ctrl+Alt+Shift+F12"
@@ -100,7 +100,7 @@ key = "B"
     #[test]
     fn test_unsupported_schema_version() {
         let toml_version_2 = r#"
-schema_version = 2
+schema_version = 3
 
 [[rules]]
 id = "test"
@@ -118,17 +118,17 @@ key = "B"
         let err = ConfigManager::load_from_str(toml_version_2).unwrap_err();
         match err {
             ConfigError::UnsupportedSchemaVersion { expected, found } => {
-                assert_eq!(expected, 1);
-                assert_eq!(found, 2);
+                assert_eq!(expected, 2);
+                assert_eq!(found, 3);
             }
             other => panic!("Atteso UnsupportedSchemaVersion, ricevuto: {:?}", other),
         }
 
-        let toml_zero = toml_version_2.replacen("schema_version = 2", "schema_version = 0", 1);
+        let toml_zero = toml_version_2.replacen("schema_version = 3", "schema_version = 0", 1);
         assert_eq!(
             ConfigManager::load_from_str(&toml_zero).unwrap_err(),
             ConfigError::UnsupportedSchemaVersion {
-                expected: 1,
+                expected: 2,
                 found: 0
             }
         );
@@ -174,7 +174,7 @@ steps = -3
 "#;
 
         let config = ConfigManager::load_from_str(toml_v1).unwrap();
-        assert_eq!(config.schema_version, 1);
+        assert_eq!(config.schema_version, 2);
         assert_eq!(config.rules[0].actions.len(), 5);
         assert_eq!(
             config.rules[0].actions[0],
@@ -285,7 +285,7 @@ binding = "Ctrl+1"
         }
 
         let config = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -321,7 +321,7 @@ binding = "Ctrl+1"
     fn test_send_text_length_limit() {
         let long_text = "a".repeat(1025);
         let config = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -360,7 +360,7 @@ binding = "Ctrl+1"
     fn test_invalid_delay_limits() {
         // Zero delay non consentito
         let config_zero_delay = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -385,7 +385,7 @@ binding = "Ctrl+1"
 
         // Delay > 60_000 ms (1 minuto) non consentito
         let config_huge_delay = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -414,7 +414,7 @@ binding = "Ctrl+1"
     #[test]
     fn test_invalid_rate_limit() {
         let config_zero_rate = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings {
                 kill_switch: default_kill_switch(),
                 resume_hotkey: None,
@@ -432,7 +432,7 @@ binding = "Ctrl+1"
         assert!(ConfigManager::validate(&config_zero_rate).is_err());
 
         let config_excess_rate = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings {
                 kill_switch: default_kill_switch(),
                 resume_hotkey: None,
@@ -545,7 +545,7 @@ binding = "Ctrl+1"
     fn test_privacy_out_of_bounds_value_does_not_leak_user_values() {
         // Rate limit con valore anomalo 9999
         let config_rate = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings {
                 kill_switch: default_kill_switch(),
                 resume_hotkey: None,
@@ -579,7 +579,7 @@ binding = "Ctrl+1"
 
         // Delay anomalo 999999
         let config_delay = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -624,7 +624,7 @@ binding = "Ctrl+1"
     fn test_privacy_send_text_too_long_does_not_leak_payload() {
         let secret_payload = format!("SEGRETO123_{}", "A".repeat(1025));
         let config = Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: GeneralSettings::default(),
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -705,7 +705,7 @@ binding = "Ctrl+1"
     fn make_sample_valid_config(max_events: u32) -> schema::Config {
         use std::str::FromStr;
         schema::Config {
-            schema_version: 1,
+            schema_version: 2,
             settings: schema::GeneralSettings {
                 kill_switch: schema::default_kill_switch(),
                 resume_hotkey: None,
