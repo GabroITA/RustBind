@@ -187,7 +187,6 @@ fn worker_loop<I, C>(
 struct TriggerModifiersRestoreGuard<'a, I: InputSender> {
     input_sender: &'a I,
     released_modifiers: Vec<PhysicalModifierKey>,
-    trigger_modifiers: Modifiers,
     cancel_flag: &'a AtomicBool,
 }
 
@@ -196,7 +195,6 @@ impl<I: InputSender> Drop for TriggerModifiersRestoreGuard<'_, I> {
         if !self.released_modifiers.is_empty() {
             let _ = self.input_sender.restore_trigger_modifiers(
                 &self.released_modifiers,
-                &self.trigger_modifiers,
                 self.cancel_flag,
                 false,
             );
@@ -226,7 +224,6 @@ where
     let mut _restore_guard = TriggerModifiersRestoreGuard {
         input_sender,
         released_modifiers: Vec::new(),
-        trigger_modifiers: request.trigger_modifiers,
         cancel_flag,
     };
 
@@ -295,12 +292,7 @@ where
     let fast_remap = !has_delay && elapsed < Duration::from_millis(40);
 
     let released = std::mem::take(&mut _restore_guard.released_modifiers);
-    input_sender.restore_trigger_modifiers(
-        &released,
-        &request.trigger_modifiers,
-        cancel_flag,
-        fast_remap,
-    )?;
+    input_sender.restore_trigger_modifiers(&released, cancel_flag, fast_remap)?;
 
     tracing::info!(
         rule_id = %request.rule_id,

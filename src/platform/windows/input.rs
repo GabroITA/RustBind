@@ -23,6 +23,38 @@ use crate::platform::windows::conversion::{is_extended_virtual_key, to_win32_vk}
 /// Valore Win32 standard (`WHEEL_DELTA`) corrispondente a una tacca della rotella del mouse.
 const MOUSE_WHEEL_DELTA: i32 = 120;
 
+/// Tasto virtuale non assegnato (`0xFF`, "no mapping") usato come tasto maschera del menu.
+///
+/// Una battuta di questo tasto estraneo tra la pressione e il rilascio di Alt/Win impedisce al
+/// sistema e alle applicazioni (Win32 classiche, WinUI 3 come Blocco note, Electron/Chromium) di
+/// interpretare il modificatore come un tap isolato che apre barra menu, access key o menu Start.
+/// È la stessa tecnica usata da PowerToys Keyboard Manager e AutoHotkey.
+const MENU_MASK_DUMMY_VK: VIRTUAL_KEY = VIRTUAL_KEY(0xFF);
+
+/// Ordine di rilascio dei modificatori (Shift, Alt, Ctrl, Win), convenzione Win32.
+const MODIFIER_RELEASE_ORDER: [PhysicalModifierKey; 8] = [
+    PhysicalModifierKey::LeftShift,
+    PhysicalModifierKey::RightShift,
+    PhysicalModifierKey::LeftAlt,
+    PhysicalModifierKey::RightAlt,
+    PhysicalModifierKey::LeftControl,
+    PhysicalModifierKey::RightControl,
+    PhysicalModifierKey::LeftWin,
+    PhysicalModifierKey::RightWin,
+];
+
+/// Ordine di pressione dei modificatori (Win, Ctrl, Alt, Shift), convenzione Win32.
+const MODIFIER_PRESS_ORDER: [PhysicalModifierKey; 8] = [
+    PhysicalModifierKey::LeftWin,
+    PhysicalModifierKey::RightWin,
+    PhysicalModifierKey::LeftControl,
+    PhysicalModifierKey::RightControl,
+    PhysicalModifierKey::LeftAlt,
+    PhysicalModifierKey::RightAlt,
+    PhysicalModifierKey::LeftShift,
+    PhysicalModifierKey::RightShift,
+];
+
 /// Esecutore nativo Win32 per l'invio di input sintetico tramite `SendInput`.
 ///
 /// Rispetta rigorosamente i punti 7-9 della Sezione 3.4 di `docs/ARCHITECTURE.md`:
@@ -138,151 +170,55 @@ impl WindowsInputSender {
         )
     }
 
-    fn is_shift_modifier(modifier: PhysicalModifierKey) -> bool {
-        matches!(
-            modifier,
-            PhysicalModifierKey::LeftShift | PhysicalModifierKey::RightShift
-        )
-    }
-
-    fn is_ctrl_modifier(modifier: PhysicalModifierKey) -> bool {
-        matches!(
-            modifier,
-            PhysicalModifierKey::LeftControl | PhysicalModifierKey::RightControl
-        )
+    /// Aggiunge al batch una battuta completa (down + up) del tasto maschera non assegnato.
+    fn push_menu_mask_dummy_key(inputs: &mut Vec<INPUT>) {
+        inputs.push(Self::make_key_input_vk(MENU_MASK_DUMMY_VK, false, false));
+        inputs.push(Self::make_key_input_vk(MENU_MASK_DUMMY_VK, false, true));
     }
 
     /// Costruisce il batch `SendInput` per rilasciare temporaneamente i modificatori fisici del trigger.
     ///
-    /// Usa `VK_LCONTROL` come maschera riconosciuta da Win32, WinUI3 ed Electron/Chromium quando
-    /// `Alt` o `Win` vanno rilasciati senza attivare la barra menu o il menu Start, evitando sempre
-    /// la sovrapposizione `Ctrl+Shift` (anche quando `Shift` è premuto in modalità pass-through).
-    fn build_suppress_modifier_inputs(
-        held: &[PhysicalModifierKey],
-        passthrough_shifts: &[PhysicalModifierKey],
-        passthrough_ctrl_held: bool,
-    ) -> Vec<INPUT> {
-        let has_menu = held.iter().copied().any(Self::modifier_needs_menu_mask);
-        let has_ctrl = passthrough_ctrl_held || held.iter().copied().any(Self::is_ctrl_modifier);
-        let need_ctrl_mask = has_menu && !has_ctrl;
-        let mut inputs = Vec::with_capacity(held.len() + passthrough_shifts.len() * 2 + 2);
-
-        // 1. Rilascia prima eventuali Shift del trigger e (solo se serve maschera Ctrl) eventuali
-        //    Shift pass-through, così Ctrl+Shift non si sovrappone mai.
-        for modifier in held.iter().copied().filter(|m| Self::is_shift_modifier(*m)) {
-            let (vk, is_extended) = Self::physical_modifier_spec(modifier);
-            inputs.push(Self::make_key_input_vk(vk, is_extended, true));
+    /// Se tra i modificatori rilasciati è presente Alt o Win, antepone una battuta del tasto maschera
+    /// non assegnato (`MENU_MASK_DUMMY_VK`): il sistema e le applicazioni vedono un tasto estraneo
+    /// tra la pressione fisica e il rilascio sintetico, quindi non interpretano Alt/Win come tap
+    /// isolato (barra menu, access key WinUI, menu Start). I modificatori pass-through dell'utente
+    /// (es. Shift tenuto per comporre Shift+Home) non vengono toccati.
+    fn build_suppress_modifier_inputs(held: &[PhysicalModifierKey]) -> Vec<INPUT> {
+        let needs_mask = held.iter().copied().any(Self::modifier_needs_menu_mask);
+        let mut inputs = Vec::with_capacity(held.len() + 2);
+        if needs_mask {
+            Self::push_menu_mask_dummy_key(&mut inputs);
         }
-        if need_ctrl_mask {
-            for modifier in passthrough_shifts {
-                let (vk, is_extended) = Self::physical_modifier_spec(*modifier);
+        for modifier in MODIFIER_RELEASE_ORDER {
+            if held.contains(&modifier) {
+                let (vk, is_extended) = Self::physical_modifier_spec(modifier);
                 inputs.push(Self::make_key_input_vk(vk, is_extended, true));
             }
-            inputs.push(Self::make_key_input_vk(VK_LCONTROL, false, false));
         }
-
-        for modifier in held
-            .iter()
-            .copied()
-            .filter(|m| Self::modifier_needs_menu_mask(*m))
-        {
-            let (vk, is_extended) = Self::physical_modifier_spec(modifier);
-            inputs.push(Self::make_key_input_vk(vk, is_extended, true));
-        }
-
-        if need_ctrl_mask {
-            inputs.push(Self::make_key_input_vk(VK_LCONTROL, false, true));
-            // Ripristina subito eventuali Shift pass-through prima di eseguire le azioni (es. Shift+End).
-            for modifier in passthrough_shifts {
-                let (vk, is_extended) = Self::physical_modifier_spec(*modifier);
-                inputs.push(Self::make_key_input_vk(vk, is_extended, false));
-            }
-        }
-
-        // 3. Rilascia eventuali Ctrl originali dopo Alt/Win (così Ctrl maschera naturalmente Alt/Win).
-        for modifier in held.iter().copied().filter(|m| Self::is_ctrl_modifier(*m)) {
-            let (vk, is_extended) = Self::physical_modifier_spec(modifier);
-            inputs.push(Self::make_key_input_vk(vk, is_extended, true));
-        }
-
         inputs
     }
 
     /// Costruisce il batch `SendInput` per ripristinare i modificatori tuttora premuti dall'utente.
-    fn build_restore_modifier_inputs(
-        still_held: &[PhysicalModifierKey],
-        passthrough_shifts: &[PhysicalModifierKey],
-        passthrough_ctrl_held: bool,
-    ) -> Vec<INPUT> {
-        let has_menu = still_held
+    ///
+    /// Ripristina i modificatori (ordine Win, Ctrl, Alt, Shift) e, se tra questi è presente Alt o
+    /// Win, invia subito dopo la battuta del tasto maschera non assegnato: quando l'utente rilascerà
+    /// fisicamente il modificatore, l'applicazione non vedrà un tap isolato di Alt/Win.
+    fn build_restore_modifier_inputs(still_held: &[PhysicalModifierKey]) -> Vec<INPUT> {
+        let needs_mask = still_held
             .iter()
             .copied()
             .any(Self::modifier_needs_menu_mask);
-        let has_ctrl =
-            passthrough_ctrl_held || still_held.iter().copied().any(Self::is_ctrl_modifier);
-        let need_ctrl_mask = has_menu && !has_ctrl;
-        let mut inputs = Vec::with_capacity(still_held.len() + passthrough_shifts.len() * 2 + 2);
-
-        if need_ctrl_mask {
-            for modifier in passthrough_shifts {
-                let (vk, is_extended) = Self::physical_modifier_spec(*modifier);
-                inputs.push(Self::make_key_input_vk(vk, is_extended, true));
-            }
-        }
-
-        for modifier in still_held
-            .iter()
-            .copied()
-            .filter(|m| !Self::is_shift_modifier(*m))
-        {
-            let (vk, is_extended) = Self::physical_modifier_spec(modifier);
-            inputs.push(Self::make_key_input_vk(vk, is_extended, false));
-        }
-
-        // Dopo Alt/Win Down (senza Ctrl già presente) invia LControl Down/Up prima di eventuali Shift.
-        if need_ctrl_mask {
-            inputs.push(Self::make_key_input_vk(VK_LCONTROL, false, false));
-            inputs.push(Self::make_key_input_vk(VK_LCONTROL, false, true));
-            for modifier in passthrough_shifts {
-                let (vk, is_extended) = Self::physical_modifier_spec(*modifier);
+        let mut inputs = Vec::with_capacity(still_held.len() + 2);
+        for modifier in MODIFIER_PRESS_ORDER {
+            if still_held.contains(&modifier) {
+                let (vk, is_extended) = Self::physical_modifier_spec(modifier);
                 inputs.push(Self::make_key_input_vk(vk, is_extended, false));
             }
         }
-
-        for modifier in still_held
-            .iter()
-            .copied()
-            .filter(|m| Self::is_shift_modifier(*m))
-        {
-            let (vk, is_extended) = Self::physical_modifier_spec(modifier);
-            inputs.push(Self::make_key_input_vk(vk, is_extended, false));
+        if needs_mask {
+            Self::push_menu_mask_dummy_key(&mut inputs);
         }
-
         inputs
-    }
-
-    /// Rileva eventuali tasti `Shift` tenuti fisicamente dall'utente al di fuori del trigger della regola.
-    fn held_passthrough_shifts(trigger_modifiers: &Modifiers) -> Vec<PhysicalModifierKey> {
-        if trigger_modifiers.shift {
-            return Vec::new();
-        }
-        let mut shifts = Vec::with_capacity(2);
-        for modifier in [
-            PhysicalModifierKey::LeftShift,
-            PhysicalModifierKey::RightShift,
-        ] {
-            let (vk, _) = Self::physical_modifier_spec(modifier);
-            if Self::is_modifier_vk_down(vk) {
-                shifts.push(modifier);
-            }
-        }
-        shifts
-    }
-
-    /// Indica se l'utente tiene premuto `Ctrl` al di fuori dei modificatori propri del trigger.
-    fn has_passthrough_ctrl(trigger_modifiers: &Modifiers) -> bool {
-        !trigger_modifiers.ctrl
-            && (Self::is_modifier_vk_down(VK_LCONTROL) || Self::is_modifier_vk_down(VK_RCONTROL))
     }
 
     /// Interroga esclusivamente lo stato fisico di un tasto modificatore tramite `GetAsyncKeyState`.
@@ -606,10 +542,7 @@ impl InputSender for WindowsInputSender {
             return Ok(Vec::new());
         }
 
-        let passthrough_shifts = Self::held_passthrough_shifts(modifiers);
-        let passthrough_ctrl_held = Self::has_passthrough_ctrl(modifiers);
-        let inputs =
-            Self::build_suppress_modifier_inputs(&held, &passthrough_shifts, passthrough_ctrl_held);
+        let inputs = Self::build_suppress_modifier_inputs(&held);
         self.send_inputs_batch(&inputs)?;
         Ok(held)
     }
@@ -617,7 +550,6 @@ impl InputSender for WindowsInputSender {
     fn restore_trigger_modifiers(
         &self,
         released_modifiers: &[PhysicalModifierKey],
-        trigger_modifiers: &Modifiers,
         cancel_flag: &AtomicBool,
         force_restore: bool,
     ) -> Result<(), PlatformError> {
@@ -645,13 +577,7 @@ impl InputSender for WindowsInputSender {
             return Ok(());
         }
 
-        let passthrough_shifts = Self::held_passthrough_shifts(trigger_modifiers);
-        let passthrough_ctrl_held = Self::has_passthrough_ctrl(trigger_modifiers);
-        let inputs = Self::build_restore_modifier_inputs(
-            &to_restore,
-            &passthrough_shifts,
-            passthrough_ctrl_held,
-        );
+        let inputs = Self::build_restore_modifier_inputs(&to_restore);
         self.send_inputs_batch(&inputs)?;
         Ok(())
     }
@@ -925,111 +851,117 @@ mod tests {
 
     #[test]
     fn test_suppress_and_restore_modifier_mask_ordering() {
+        let dummy = MENU_MASK_DUMMY_VK.0;
+
+        // Alt+Freccia destra -> Home: il tasto maschera non assegnato viene inviato PRIMA di
+        // rilasciare Alt, così il rilascio sintetico non attiva barra menu o access key dell'app.
         let alt_suppress =
-            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(
-                &[PhysicalModifierKey::LeftAlt],
-                &[],
-                false,
-            ));
+            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(&[
+                PhysicalModifierKey::LeftAlt,
+            ]));
         assert_eq!(
             alt_suppress,
-            vec![
-                (VK_LCONTROL.0, false),
-                (VK_LMENU.0, true),
-                (VK_LCONTROL.0, true),
-            ]
+            vec![(dummy, false), (dummy, true), (VK_LMENU.0, true)]
         );
 
-        let alt_with_passthrough_shift_suppress =
-            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(
-                &[PhysicalModifierKey::LeftAlt],
-                &[PhysicalModifierKey::LeftShift],
-                false,
-            ));
-        assert_eq!(
-            alt_with_passthrough_shift_suppress,
-            vec![
-                (VK_LSHIFT.0, true),
-                (VK_LCONTROL.0, false),
-                (VK_LMENU.0, true),
-                (VK_LCONTROL.0, true),
-                (VK_LSHIFT.0, false),
-            ]
-        );
+        // I modificatori pass-through non sono più gestiti qui: solo i modificatori del trigger.
+        let shift_suppress =
+            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(&[
+                PhysicalModifierKey::LeftShift,
+            ]));
+        assert_eq!(shift_suppress, vec![(VK_LSHIFT.0, true)]);
 
-        let alt_with_passthrough_ctrl_and_shift_suppress =
-            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(
-                &[PhysicalModifierKey::LeftAlt],
-                &[PhysicalModifierKey::LeftShift],
-                true,
-            ));
-        assert_eq!(
-            alt_with_passthrough_ctrl_and_shift_suppress,
-            vec![(VK_LMENU.0, true)]
-        );
+        let ctrl_suppress =
+            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(&[
+                PhysicalModifierKey::LeftControl,
+            ]));
+        assert_eq!(ctrl_suppress, vec![(VK_LCONTROL.0, true)]);
 
         let alt_shift_suppress =
-            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(
-                &[PhysicalModifierKey::LeftAlt, PhysicalModifierKey::LeftShift],
-                &[],
-                false,
-            ));
+            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(&[
+                PhysicalModifierKey::LeftAlt,
+                PhysicalModifierKey::LeftShift,
+            ]));
         assert_eq!(
             alt_shift_suppress,
             vec![
+                (dummy, false),
+                (dummy, true),
                 (VK_LSHIFT.0, true),
-                (VK_LCONTROL.0, false),
                 (VK_LMENU.0, true),
-                (VK_LCONTROL.0, true),
             ]
         );
 
         let ctrl_alt_suppress =
-            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(
-                &[
-                    PhysicalModifierKey::LeftControl,
-                    PhysicalModifierKey::LeftAlt,
-                ],
-                &[],
-                false,
-            ));
+            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(&[
+                PhysicalModifierKey::LeftControl,
+                PhysicalModifierKey::LeftAlt,
+            ]));
         assert_eq!(
             ctrl_alt_suppress,
-            vec![(VK_LMENU.0, true), (VK_LCONTROL.0, true)]
+            vec![
+                (dummy, false),
+                (dummy, true),
+                (VK_LMENU.0, true),
+                (VK_LCONTROL.0, true),
+            ]
+        );
+
+        let win_right_suppress =
+            decode_input_events(&WindowsInputSender::build_suppress_modifier_inputs(&[
+                PhysicalModifierKey::RightWin,
+            ]));
+        assert_eq!(
+            win_right_suppress,
+            vec![(dummy, false), (dummy, true), (VK_RWIN.0, true),]
+        );
+
+        // Ripristino: i modificatori tornano giù e subito dopo arriva la battuta del tasto maschera,
+        // così il rilascio fisico successivo di Alt/Win non risulta un tap isolato.
+        let alt_restore =
+            decode_input_events(&WindowsInputSender::build_restore_modifier_inputs(&[
+                PhysicalModifierKey::LeftAlt,
+            ]));
+        assert_eq!(
+            alt_restore,
+            vec![(VK_LMENU.0, false), (dummy, false), (dummy, true)]
         );
 
         let alt_shift_restore =
-            decode_input_events(&WindowsInputSender::build_restore_modifier_inputs(
-                &[PhysicalModifierKey::LeftAlt, PhysicalModifierKey::LeftShift],
-                &[],
-                false,
-            ));
+            decode_input_events(&WindowsInputSender::build_restore_modifier_inputs(&[
+                PhysicalModifierKey::LeftAlt,
+                PhysicalModifierKey::LeftShift,
+            ]));
         assert_eq!(
             alt_shift_restore,
             vec![
                 (VK_LMENU.0, false),
-                (VK_LCONTROL.0, false),
-                (VK_LCONTROL.0, true),
                 (VK_LSHIFT.0, false),
+                (dummy, false),
+                (dummy, true),
             ]
         );
 
-        let alt_with_passthrough_shift_restore =
-            decode_input_events(&WindowsInputSender::build_restore_modifier_inputs(
-                &[PhysicalModifierKey::LeftAlt],
-                &[PhysicalModifierKey::LeftShift],
-                false,
-            ));
+        let ctrl_alt_restore =
+            decode_input_events(&WindowsInputSender::build_restore_modifier_inputs(&[
+                PhysicalModifierKey::LeftAlt,
+                PhysicalModifierKey::LeftControl,
+            ]));
         assert_eq!(
-            alt_with_passthrough_shift_restore,
+            ctrl_alt_restore,
             vec![
-                (VK_LSHIFT.0, true),
-                (VK_LMENU.0, false),
                 (VK_LCONTROL.0, false),
-                (VK_LCONTROL.0, true),
-                (VK_LSHIFT.0, false),
+                (VK_LMENU.0, false),
+                (dummy, false),
+                (dummy, true),
             ]
         );
+
+        let ctrl_restore =
+            decode_input_events(&WindowsInputSender::build_restore_modifier_inputs(&[
+                PhysicalModifierKey::LeftControl,
+            ]));
+        assert_eq!(ctrl_restore, vec![(VK_LCONTROL.0, false)]);
     }
 
     #[test]

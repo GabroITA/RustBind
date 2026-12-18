@@ -112,7 +112,6 @@ pub trait InputSender: Send + Sync {
     fn restore_trigger_modifiers(
         &self,
         released_modifiers: &[PhysicalModifierKey],
-        trigger_modifiers: &Modifiers,
         cancel_flag: &AtomicBool,
         force_restore: bool,
     ) -> Result<(), PlatformError>;
@@ -150,16 +149,10 @@ impl<T: InputSender + ?Sized> InputSender for Arc<T> {
     fn restore_trigger_modifiers(
         &self,
         released_modifiers: &[PhysicalModifierKey],
-        trigger_modifiers: &Modifiers,
         cancel_flag: &AtomicBool,
         force_restore: bool,
     ) -> Result<(), PlatformError> {
-        (**self).restore_trigger_modifiers(
-            released_modifiers,
-            trigger_modifiers,
-            cancel_flag,
-            force_restore,
-        )
+        (**self).restore_trigger_modifiers(released_modifiers, cancel_flag, force_restore)
     }
 
     fn release_pressed_keys(&self) -> Result<(), PlatformError> {
@@ -378,7 +371,6 @@ impl InputSender for MockPlatform {
     fn restore_trigger_modifiers(
         &self,
         released_modifiers: &[PhysicalModifierKey],
-        _trigger_modifiers: &Modifiers,
         cancel_flag: &AtomicBool,
         force_restore: bool,
     ) -> Result<(), PlatformError> {
