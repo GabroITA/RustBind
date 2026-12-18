@@ -9,12 +9,12 @@ use rustbind::config::manager::ConfigManager;
 use rustbind::engine::clock::SystemClock;
 use rustbind::engine::runner::EngineRunner;
 use rustbind::engine::state::{
-    DaemonRuntimeDiagnostics, default_runtime_diagnostics_path, remove_runtime_diagnostics,
-    write_runtime_diagnostics,
+    DaemonRuntimeDiagnostics, ServiceState, default_runtime_diagnostics_path,
+    remove_runtime_diagnostics, write_runtime_diagnostics,
 };
 use rustbind::logging;
 use rustbind::platform::windows::autostart::{
-    close_window_by_title_best_effort, is_autostart_enabled, set_autostart_enabled,
+    close_ui_window_by_identifier_best_effort, is_autostart_enabled, set_autostart_enabled,
 };
 use rustbind::platform::windows::foreground::{ForegroundWatcher, query_foreground_window};
 use rustbind::platform::windows::hotkey::WindowsHotkeyManager;
@@ -106,6 +106,7 @@ fn main() {
     if let Err(err) = tray.add_icon(&runner.state()) {
         tracing::error!(error = %err, "Aggiunta iniziale tray icon fallita");
     }
+    let mut last_tray_state = runner.state();
 
     // 7b. Inizializzazione Server IPC Named Pipe (connessione locale DACL-restricted, worker thread)
     let ipc_server = match IpcServer::start(
@@ -140,7 +141,7 @@ fn main() {
                 .is_some(),
     ));
     let update_stop_flag = Arc::new(AtomicBool::new(false));
-    {
+    let updater_thread = {
         let upd_flag = Arc::clone(&update_available_flag);
         let stop_flag = Arc::clone(&update_stop_flag);
         thread::spawn(move || {
@@ -170,16 +171,17 @@ fn main() {
                         }
                     }
                 }
-                // Ricontrolla ogni 6 ore in modo interrompibile.
-                for _ in 0..(6 * 60 * 60) {
+                // Ricontrolla ogni 6 ore in modo interrompibile (passi da 250 ms per
+                // consentire un arresto rapido del thread).
+                for _ in 0..(6 * 60 * 60 * 4) {
                     if stop_flag.load(Ordering::Relaxed) {
                         return;
                     }
-                    thread::sleep(Duration::from_secs(1));
+                    thread::sleep(Duration::from_millis(250));
                 }
             }
-        });
-    }
+        })
+    };
 
     // 8. Loop di smistamento messaggi Win32
     loop {
@@ -188,9 +190,7 @@ fn main() {
         match event {
             MessageLoopEvent::Hotkey(id) => {
                 runner.handle_hotkey(id);
-                if let Err(err) = tray.update_state(&runner.state()) {
-                    tracing::warn!(error = %err, "Aggiornamento tray icon fallito dopo evento hotkey");
-                }
+                refresh_tray_if_state_changed(&mut tray, &runner.state(), &mut last_tray_state);
             }
             MessageLoopEvent::Tray(tray_event) => {
                 match tray_event {
@@ -242,9 +242,11 @@ fn main() {
                                     } else if runner.state().is_paused() {
                                         runner.resume();
                                     }
-                                    if let Err(err) = tray.update_state(&runner.state()) {
-                                        tracing::warn!(error = %err, "Aggiornamento tray icon fallito dopo toggle pausa");
-                                    }
+                                    refresh_tray_if_state_changed(
+                                        &mut tray,
+                                        &runner.state(),
+                                        &mut last_tray_state,
+                                    );
                                 }
                                 TrayMenuAction::ToggleGroup(group_name) => {
                                     if let Some(mut next_cfg) = runner.active_config().cloned() {
@@ -256,20 +258,23 @@ fn main() {
                                             ConfigManager::default_active_config_path()
                                             && path.exists()
                                         {
-                                            if let Err(err) = ConfigManager::save_to_file_safe(
+                                            match ConfigManager::save_to_file_safe(
                                                 &next_cfg, &path, false,
                                             ) {
-                                                tracing::warn!(
-                                                    error = %err,
-                                                    "Salvataggio gruppi attivi dalla tray fallito"
-                                                );
+                                                Ok(_) => reload_config_and_update_tray(
+                                                    &mut runner,
+                                                    &mut tray,
+                                                    &mut foreground_watcher,
+                                                    message_loop.hwnd(),
+                                                    &mut last_tray_state,
+                                                ),
+                                                Err(err) => {
+                                                    tracing::warn!(
+                                                        error = %err,
+                                                        "Salvataggio gruppi attivi dalla tray fallito: modifica non applicata"
+                                                    );
+                                                }
                                             }
-                                            reload_config_and_update_tray(
-                                                &mut runner,
-                                                &mut tray,
-                                                &mut foreground_watcher,
-                                                message_loop.hwnd(),
-                                            );
                                         } else {
                                             runner.apply_config(&Ok(next_cfg));
                                             sync_foreground_watcher(
@@ -282,12 +287,11 @@ fn main() {
                                         if was_paused && runner.state().is_active() {
                                             runner.pause();
                                         }
-                                        if let Err(err) = tray.update_state(&runner.state()) {
-                                            tracing::warn!(
-                                                error = %err,
-                                                "Aggiornamento tray icon fallito dopo toggle gruppo"
-                                            );
-                                        }
+                                        refresh_tray_if_state_changed(
+                                            &mut tray,
+                                            &runner.state(),
+                                            &mut last_tray_state,
+                                        );
                                     }
                                 }
                                 TrayMenuAction::OpenConfig | TrayMenuAction::OpenUpdate => {
@@ -302,6 +306,7 @@ fn main() {
                                         &mut tray,
                                         &mut foreground_watcher,
                                         message_loop.hwnd(),
+                                        &mut last_tray_state,
                                     );
                                 }
                                 TrayMenuAction::ToggleAutostart => {
@@ -335,9 +340,11 @@ fn main() {
                         // La ripresa è possibile esclusivamente tramite il menu contestuale.
                         if runner.state().is_active() {
                             runner.pause();
-                            if let Err(err) = tray.update_state(&runner.state()) {
-                                tracing::warn!(error = %err, "Aggiornamento tray icon fallito dopo doppio click");
-                            }
+                            refresh_tray_if_state_changed(
+                                &mut tray,
+                                &runner.state(),
+                                &mut last_tray_state,
+                            );
                         }
                     }
                 }
@@ -359,12 +366,11 @@ fn main() {
                                     && runner.state().is_active()
                                 {
                                     runner.pause();
-                                    if let Err(err) = tray.update_state(&runner.state()) {
-                                        tracing::warn!(
-                                            error = %err,
-                                            "Aggiornamento tray icon fallito dopo comando IPC Suspend"
-                                        );
-                                    }
+                                    refresh_tray_if_state_changed(
+                                        &mut tray,
+                                        &runner.state(),
+                                        &mut last_tray_state,
+                                    );
                                     tracing::info!(
                                         "Comando IPC 'Suspend' applicato: servizio impostato in Pausa"
                                     );
@@ -379,6 +385,7 @@ fn main() {
                                     &mut tray,
                                     &mut foreground_watcher,
                                     message_loop.hwnd(),
+                                    &mut last_tray_state,
                                 );
                             }
                             IpcServerAction::Resume => {
@@ -388,12 +395,11 @@ fn main() {
                                         == rustbind::engine::state::ServiceState::Paused
                                 {
                                     runner.resume();
-                                    if let Err(err) = tray.update_state(&runner.state()) {
-                                        tracing::warn!(
-                                            error = %err,
-                                            "Aggiornamento tray icon fallito dopo comando IPC Resume"
-                                        );
-                                    }
+                                    refresh_tray_if_state_changed(
+                                        &mut tray,
+                                        &runner.state(),
+                                        &mut last_tray_state,
+                                    );
                                     tracing::info!(
                                         "Comando IPC 'Resume' applicato: servizio impostato Attivo"
                                     );
@@ -429,6 +435,15 @@ fn main() {
     if let Some(srv) = &ipc_server {
         srv.stop();
     }
+    // Attende brevemente il thread di controllo aggiornamenti, senza bloccare l'uscita
+    // se una richiesta di rete è ancora in corso.
+    let updater_join_deadline = Instant::now() + Duration::from_millis(500);
+    while !updater_thread.is_finished() && Instant::now() < updater_join_deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    if updater_thread.is_finished() {
+        let _ = updater_thread.join();
+    }
     runner.cancel_flag().store(true, Ordering::SeqCst);
 
     let shutdown_deadline = Instant::now() + Duration::from_secs(2);
@@ -440,7 +455,7 @@ fn main() {
         tracing::warn!(error = %err, "Rimozione tray icon fallita all'arresto");
     }
     remove_runtime_diagnostics(&default_runtime_diagnostics_path());
-    if close_window_by_title_best_effort("RustBind") {
+    if close_ui_window_by_identifier_best_effort() {
         tracing::info!("Inviato WM_CLOSE alla finestra UI compagno all'arresto del daemon");
     }
     tracing::info!("RustBind Daemon terminato regolarmente.");
@@ -484,11 +499,26 @@ fn sync_foreground_watcher<H, C>(
 
 /// Ricarica la configurazione TOML dal percorso canonico, la applica al runner (fail-closed)
 /// e aggiorna lo stato della tray icon e i log informativi risultanti.
+fn refresh_tray_if_state_changed(
+    tray: &mut TrayManager,
+    state: &ServiceState,
+    last_tray_state: &mut ServiceState,
+) {
+    if *last_tray_state == *state {
+        return;
+    }
+    if let Err(err) = tray.update_state(state) {
+        tracing::warn!(error = %err, "Aggiornamento tray icon fallito");
+    }
+    *last_tray_state = state.clone();
+}
+
 fn reload_config_and_update_tray<H, C>(
     runner: &mut EngineRunner<H, C>,
     tray: &mut TrayManager,
     foreground_watcher: &mut Option<ForegroundWatcher>,
     hwnd: windows::Win32::Foundation::HWND,
+    last_tray_state: &mut ServiceState,
 ) where
     H: rustbind::platform::traits::HotkeyManager,
     C: rustbind::engine::clock::Clock,
@@ -510,9 +540,8 @@ fn reload_config_and_update_tray<H, C>(
     runner.apply_config(&new_config_result);
     sync_foreground_watcher(runner, foreground_watcher, hwnd);
     persist_runtime_diagnostics(runner);
-    if let Err(err) = tray.update_state(&runner.state()) {
-        tracing::warn!(error = %err, "Aggiornamento tray icon fallito dopo ricarica configurazione");
-    }
+    let current_state = runner.state();
+    refresh_tray_if_state_changed(tray, &current_state, last_tray_state);
 
     match runner.state() {
         rustbind::engine::state::ServiceState::Active => {

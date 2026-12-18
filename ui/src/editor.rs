@@ -501,12 +501,7 @@ impl EditorState {
         let Some(marker) = &self.active_profile_marker else {
             return Ok(());
         };
-        if let Some(parent) = marker.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(marker, profile_name).map_err(|e| e.to_string())
+        ConfigManager::atomic_write_file(marker, profile_name.as_bytes()).map_err(|e| e.to_string())
     }
 
     /// Restituisce i file `.toml` disponibili nella cartella `configs/` (includendo sempre `config.toml` e il file attivo).

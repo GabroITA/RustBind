@@ -1021,4 +1021,129 @@ milliseconds = 50
             Err(ConfigError::InvalidRuleGroup)
         );
     }
+
+    #[test]
+    fn test_rule_and_group_limits_enforced() {
+        use crate::core::{MAX_GROUPS_PER_CONFIG, MAX_RULES_PER_CONFIG};
+
+        let base = make_sample_valid_config(100);
+        let mut cfg = make_sample_valid_config(100);
+        cfg.rules.clear();
+        for i in 0..=MAX_RULES_PER_CONFIG {
+            let mut rule = base.rules[0].clone();
+            rule.id = format!("rule_{i}");
+            rule.name = format!("Rule {i}");
+            cfg.rules.push(rule);
+        }
+        assert_eq!(
+            ConfigManager::validate(&cfg),
+            Err(ConfigError::TooManyRules {
+                count: MAX_RULES_PER_CONFIG + 1,
+                max: MAX_RULES_PER_CONFIG,
+            })
+        );
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.groups = (0..=MAX_GROUPS_PER_CONFIG)
+            .map(|i| format!("grp_{i}"))
+            .collect();
+        assert_eq!(
+            ConfigManager::validate(&cfg),
+            Err(ConfigError::TooManyGroups {
+                count: MAX_GROUPS_PER_CONFIG + 1,
+                max: MAX_GROUPS_PER_CONFIG,
+            })
+        );
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.settings.active_groups = (0..=MAX_GROUPS_PER_CONFIG)
+            .map(|i| format!("grp_{i}"))
+            .collect();
+        assert_eq!(
+            ConfigManager::validate(&cfg),
+            Err(ConfigError::TooManyGroups {
+                count: MAX_GROUPS_PER_CONFIG + 1,
+                max: MAX_GROUPS_PER_CONFIG,
+            })
+        );
+    }
+
+    #[test]
+    fn test_groups_and_active_groups_validation_and_normalization() {
+        use crate::core::rule::{WindowFilter, WindowFilterMode};
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.groups = vec!["coding".to_string(), "coding".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&cfg),
+            Err(ConfigError::DuplicateRuleGroup("coding".to_string()))
+        );
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.groups = vec![" coding ".to_string()];
+        cfg.group_filters.insert(
+            "coding".to_string(),
+            WindowFilter {
+                mode: WindowFilterMode::Include,
+                process_name: Some("code.exe".to_string()),
+            },
+        );
+        assert!(ConfigManager::validate(&cfg).is_ok());
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.settings.active_groups = vec!["default".to_string(), "default".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&cfg),
+            Err(ConfigError::DuplicateActiveGroup("default".to_string()))
+        );
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.settings.active_groups = vec!["bad group".to_string()];
+        assert_eq!(
+            ConfigManager::validate(&cfg),
+            Err(ConfigError::InvalidRuleGroup)
+        );
+
+        let toml = r#"
+schema_version = 1
+groups = ["coding", " coding ", "coding"]
+
+[settings]
+active_groups = ["default", "default"]
+
+[[rules]]
+id = "r1"
+name = "R1"
+enabled = true
+groups = ["coding"]
+
+[rules.trigger]
+type = "hotkey"
+binding = "Ctrl+1"
+
+[[rules.actions]]
+type = "key_click"
+key = "A"
+"#;
+        let loaded = ConfigManager::load_from_str(toml).unwrap();
+        assert_eq!(loaded.groups, vec!["coding".to_string()]);
+        assert_eq!(loaded.settings.active_groups, vec!["default".to_string()]);
+    }
+
+    #[test]
+    fn test_atomic_write_file_replaces_content_and_cleans_temp() {
+        let dir = std::env::temp_dir().join(format!("rustbind_test_atomic_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("nested").join("file.txt");
+        ConfigManager::atomic_write_file(&path, b"first").unwrap();
+        ConfigManager::atomic_write_file(&path, b"second").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "second");
+        let leftovers: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(leftovers.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

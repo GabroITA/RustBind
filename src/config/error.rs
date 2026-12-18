@@ -37,6 +37,18 @@ pub enum ConfigError {
     )]
     InvalidRuleGroup,
 
+    #[error("La configurazione contiene troppe regole ({count} > {max})")]
+    TooManyRules { count: usize, max: usize },
+
+    #[error("La configurazione contiene troppi gruppi ({count} > {max})")]
+    TooManyGroups { count: usize, max: usize },
+
+    #[error("Gruppo definito più volte nella configurazione: '{0}'")]
+    DuplicateRuleGroup(String),
+
+    #[error("Gruppo attivo duplicato nella configurazione: '{0}'")]
+    DuplicateActiveGroup(String),
+
     #[error("Una regola priva di gruppo non può essere abilitata")]
     EnabledRuleWithoutGroup,
 

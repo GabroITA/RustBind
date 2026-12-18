@@ -12,6 +12,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rustbind::config::manager::ConfigManager;
 use rustbind::config::schema::Config;
 use rustbind::core::action::{InputAction, MouseButton, MouseWheelDirection};
@@ -298,6 +299,7 @@ struct RustBindUiApp {
     tx: Sender<IpcTaskMsg>,
     rx: Receiver<IpcTaskMsg>,
     initial_fetch_started: bool,
+    window_identifier_applied: bool,
     was_focused: bool,
     last_poll: Instant,
     installed_apps_cache: Vec<InstalledAppEntry>,
@@ -390,6 +392,7 @@ impl RustBindUiApp {
             tx,
             rx,
             initial_fetch_started: false,
+            window_identifier_applied: false,
             was_focused: false,
             last_poll: Instant::now(),
             installed_apps_cache: Vec::new(),
@@ -6426,7 +6429,15 @@ impl RustBindUiApp {
 }
 
 impl eframe::App for RustBindUiApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if !self.window_identifier_applied {
+            self.window_identifier_applied = true;
+            if let Ok(handle) = frame.window_handle()
+                && let RawWindowHandle::Win32(win32) = handle.as_raw()
+            {
+                rustbind::platform::windows::tag_ui_window_for_graceful_close(win32.hwnd.get());
+            }
+        }
         let root_ctx = ui.ctx().clone();
         self.handle_close_request(&root_ctx);
         self.handle_editor_shortcuts(&root_ctx);

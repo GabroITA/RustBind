@@ -12,8 +12,8 @@ use crate::config::schema::Config;
 use crate::core::action::InputAction;
 use crate::core::{
     CURRENT_SCHEMA_VERSION, MAX_ACTIONS_PER_SEQUENCE, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND,
-    MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS, MAX_SEND_TEXT_LENGTH, MAX_WINDOW_FILTER_LEN,
-    MIN_DELAY_MS, MIN_EVENTS_PER_SECOND,
+    MAX_GROUPS_PER_CONFIG, MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS, MAX_RULES_PER_CONFIG,
+    MAX_SEND_TEXT_LENGTH, MAX_WINDOW_FILTER_LEN, MIN_DELAY_MS, MIN_EVENTS_PER_SECOND,
 };
 
 static TMP_FILE_COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -132,9 +132,32 @@ impl ConfigManager {
         if config.settings.resume_hotkey == Some(config.settings.kill_switch) {
             return Err(ConfigError::ResumeHotkeyConflictsWithKillSwitch);
         }
+        if config.rules.len() > MAX_RULES_PER_CONFIG {
+            return Err(ConfigError::TooManyRules {
+                count: config.rules.len(),
+                max: MAX_RULES_PER_CONFIG,
+            });
+        }
+        if config.groups.len() > MAX_GROUPS_PER_CONFIG {
+            return Err(ConfigError::TooManyGroups {
+                count: config.groups.len(),
+                max: MAX_GROUPS_PER_CONFIG,
+            });
+        }
+        if config.settings.active_groups.len() > MAX_GROUPS_PER_CONFIG {
+            return Err(ConfigError::TooManyGroups {
+                count: config.settings.active_groups.len(),
+                max: MAX_GROUPS_PER_CONFIG,
+            });
+        }
+        let mut declared_groups: HashSet<String> = HashSet::new();
         for group in &config.groups {
-            if !is_valid_ascii_identifier(group) {
+            let trimmed = group.trim();
+            if !is_valid_ascii_identifier(trimmed) {
                 return Err(ConfigError::InvalidRuleGroup);
+            }
+            if !declared_groups.insert(trimmed.to_string()) {
+                return Err(ConfigError::DuplicateRuleGroup(trimmed.to_string()));
             }
         }
         for (group, wf) in &config.group_filters {
@@ -145,6 +168,16 @@ impl ConfigManager {
                 return Err(ConfigError::InvalidRuleGroup);
             }
             Self::validate_window_filter(wf)?;
+        }
+        let mut seen_active_groups: HashSet<String> = HashSet::new();
+        for group in &config.settings.active_groups {
+            let trimmed = group.trim();
+            if !is_valid_ascii_identifier(trimmed) {
+                return Err(ConfigError::InvalidRuleGroup);
+            }
+            if !seen_active_groups.insert(trimmed.to_string()) {
+                return Err(ConfigError::DuplicateActiveGroup(trimmed.to_string()));
+            }
         }
 
         // 3. Validazione regole
@@ -267,12 +300,29 @@ impl ConfigManager {
         Ok(())
     }
 
-    /// Deserializza e valida una stringa TOML.
+    /// Deserializza, normalizza (trim e deduplica dei gruppi) e valida una stringa TOML.
     pub fn load_from_str(content: &str) -> Result<Config, ConfigError> {
-        let config: Config = toml::from_str(content)
+        let mut config: Config = toml::from_str(content)
             .map_err(|err| ConfigError::from_toml_de_error(&err, content))?;
+        Self::normalize_group_lists(&mut config);
         Self::validate(&config)?;
         Ok(config)
+    }
+
+    fn normalize_group_lists(config: &mut Config) {
+        fn normalize(list: &mut Vec<String>) {
+            let mut seen = HashSet::new();
+            let mut out = Vec::with_capacity(list.len());
+            for raw in list.drain(..) {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                    out.push(trimmed.to_string());
+                }
+            }
+            *list = out;
+        }
+        normalize(&mut config.groups);
+        normalize(&mut config.settings.active_groups);
     }
 
     /// Carica e valida la configurazione da un file su disco.
@@ -289,16 +339,46 @@ impl ConfigManager {
         Ok(toml_str)
     }
 
-    /// Salva la configurazione validata su file creando le directory genitrici se necessario.
-    pub fn save_to_file(config: &Config, path: &Path) -> Result<(), ConfigError> {
-        let toml_str = Self::save_to_string(config)?;
+    /// Scrive `bytes` su `path` in modo atomico (file temporaneo nella stessa directory,
+    /// `sync_all` e rename). Crea le directory genitrici se necessario.
+    pub fn atomic_write_file(path: &Path, bytes: &[u8]) -> Result<(), ConfigError> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, toml_str)?;
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| ConfigError::InvalidPath(path.to_path_buf()))?;
+        let counter = TMP_FILE_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let tmp_name = format!("{}.tmp.{}.{}", file_name, std::process::id(), counter);
+        let tmp_path = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(|p| p.join(&tmp_name))
+            .unwrap_or_else(|| PathBuf::from(&tmp_name));
+
+        let write_result = (|| -> Result<(), ConfigError> {
+            let mut file = fs::File::create(&tmp_path)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&tmp_path, path)?;
+            Ok(())
+        })();
+
+        if let Err(err) = write_result {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
         Ok(())
+    }
+
+    /// Salva la configurazione validata su file in modo atomico.
+    pub fn save_to_file(config: &Config, path: &Path) -> Result<(), ConfigError> {
+        let toml_str = Self::save_to_string(config)?;
+        Self::atomic_write_file(path, toml_str.as_bytes())
     }
 
     /// Salva la configurazione in modo atomico e sicuro rispetto a file esistenti non validi.
@@ -330,38 +410,7 @@ impl ConfigManager {
             backup_path = Some(Self::create_backup_copy(path)?);
         }
 
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)?;
-        }
-
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or_else(|| ConfigError::InvalidPath(path.to_path_buf()))?;
-        let counter = TMP_FILE_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let tmp_name = format!("{}.tmp.{}.{}", file_name, std::process::id(), counter);
-        let tmp_path = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.join(&tmp_name))
-            .unwrap_or_else(|| PathBuf::from(&tmp_name));
-
-        let write_result = (|| -> Result<(), ConfigError> {
-            let mut file = fs::File::create(&tmp_path)?;
-            file.write_all(toml_str.as_bytes())?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&tmp_path, path)?;
-            Ok(())
-        })();
-
-        if let Err(err) = write_result {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(err);
-        }
-
+        Self::atomic_write_file(path, toml_str.as_bytes())?;
         Ok(backup_path)
     }
 
@@ -404,39 +453,7 @@ impl ConfigManager {
     /// Esporta in modo atomico una configurazione validata nel percorso di destinazione scelto dall'utente.
     pub fn export_to_file(config: &Config, dest_path: &Path) -> Result<(), ConfigError> {
         let toml_str = Self::save_to_string(config)?;
-        if let Some(parent) = dest_path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)?;
-        }
-
-        let file_name = dest_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or_else(|| ConfigError::InvalidPath(dest_path.to_path_buf()))?;
-        let counter = TMP_FILE_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let tmp_name = format!("{}.tmp.{}.{}", file_name, std::process::id(), counter);
-        let tmp_path = dest_path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.join(&tmp_name))
-            .unwrap_or_else(|| PathBuf::from(&tmp_name));
-
-        let write_result = (|| -> Result<(), ConfigError> {
-            let mut file = fs::File::create(&tmp_path)?;
-            file.write_all(toml_str.as_bytes())?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&tmp_path, dest_path)?;
-            Ok(())
-        })();
-
-        if let Err(err) = write_result {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(err);
-        }
-
-        Ok(())
+        Self::atomic_write_file(dest_path, toml_str.as_bytes())
     }
 }
 

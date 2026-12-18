@@ -738,7 +738,8 @@ impl ThemeConfig {
             toml::Value::Table(self.custom_theme.to_toml_table()),
         );
         let body = toml::to_string_pretty(&toml::Value::Table(table)).map_err(|e| e.to_string())?;
-        fs::write(path, body).map_err(|e| e.to_string())
+        rustbind::config::manager::ConfigManager::atomic_write_file(path, body.as_bytes())
+            .map_err(|e| e.to_string())
     }
 }
 

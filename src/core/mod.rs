@@ -23,6 +23,8 @@ pub const MIN_DELAY_MS: u64 = 1;
 pub const MAX_DELAY_MS: u64 = 60_000;
 pub const MIN_EVENTS_PER_SECOND: u32 = 1;
 pub const MAX_EVENTS_PER_SECOND: u32 = 100;
+pub const MAX_RULES_PER_CONFIG: usize = 512;
+pub const MAX_GROUPS_PER_CONFIG: usize = 64;
 pub const MAX_MOUSE_SCROLL_STEPS: i32 = 50;
 pub const MAX_MOUSE_MOVE_DELTA: i32 = 10_000;
 

@@ -14,8 +14,10 @@ pub mod updater;
 pub mod worker_threads;
 
 pub use autostart::{
+    autostart_command_matches_exe, close_ui_window_by_identifier_best_effort,
     close_window_by_title_best_effort, is_autostart_enabled, launch_daemon_if_not_running,
     open_directory_in_explorer, resolve_sibling_exe_path, set_autostart_enabled,
+    tag_ui_window_for_graceful_close,
 };
 pub use file_dialog::{pick_exe_file, pick_toml_export_file, pick_toml_import_file};
 pub use foreground::{

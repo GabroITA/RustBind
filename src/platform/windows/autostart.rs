@@ -1,13 +1,15 @@
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, LPARAM, WIN32_ERROR, WPARAM};
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, HANDLE, HWND, LPARAM, WIN32_ERROR, WPARAM};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
     RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, SW_SHOWNORMAL, WM_CLOSE};
-use windows::core::{PCWSTR, w};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, FindWindowW, GetPropW, PostMessageW, SW_SHOWNORMAL, SetPropW, WM_CLOSE,
+};
+use windows::core::{BOOL, PCWSTR, w};
 
 use crate::platform::traits::PlatformError;
 use crate::platform::windows::single_instance::SingleInstanceGuard;
@@ -17,6 +19,11 @@ pub const AUTOSTART_RUN_SUBKEY: PCWSTR = w!(r"Software\Microsoft\Windows\Current
 
 /// Nome del valore nel registro `Run` associato a RustBind.
 pub const AUTOSTART_VALUE_NAME: PCWSTR = w!("RustBind");
+
+/// Proprietà Win32 applicata alla finestra principale della UI per identificarla in modo univoco.
+const UI_WINDOW_ID_PROPERTY: PCWSTR = w!("RustBind.UiWindowIdentifier");
+/// Valore sentinella della proprietà ("RBUI").
+const UI_WINDOW_ID_VALUE: usize = 0x5242_5549;
 
 /// Wrapper RAII attorno a un handle di chiave di registro Windows (`HKEY`).
 struct SafeHkey(HKEY);
@@ -106,7 +113,59 @@ pub fn launch_daemon_if_not_running() -> bool {
     std::process::Command::new(&daemon_path).spawn().is_ok()
 }
 
-/// Verifica se l'avvio automatico utente di RustBind (`HKCU\...\Run\RustBind`) è abilitato.
+/// Estrae il percorso eseguibile da un comando autostart quotato o semplice.
+pub fn extract_exe_path_from_autostart_command(command: &str) -> Option<PathBuf> {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let raw_path = if let Some(rest) = trimmed.strip_prefix('"') {
+        let end = rest.find('"')?;
+        let candidate = &rest[..end];
+        if !rest[end + 1..].trim().is_empty() {
+            return None;
+        }
+        candidate
+    } else {
+        if trimmed.contains('"') {
+            return None;
+        }
+        trimmed
+    };
+    if raw_path.trim().is_empty() || raw_path.contains('\0') {
+        return None;
+    }
+    Some(PathBuf::from(raw_path))
+}
+
+fn normalize_windows_path_for_compare(path: &Path) -> String {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    resolved
+        .to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase()
+}
+
+/// Indica se il comando registrato punta esattamente all'eseguibile atteso.
+pub fn autostart_command_matches_exe(command: &str, expected_exe: &Path) -> bool {
+    let Some(registered) = extract_exe_path_from_autostart_command(command) else {
+        return false;
+    };
+    normalize_windows_path_for_compare(&registered)
+        == normalize_windows_path_for_compare(expected_exe)
+}
+
+/// Indica se il comando registrato punta all'eseguibile corrente (o al daemon compagno per la UI).
+pub fn is_autostart_command_for_current_exe(command: &str) -> bool {
+    let Ok(current_exe) = std::env::current_exe() else {
+        return false;
+    };
+    let expected = resolve_autostart_exe_path(&current_exe);
+    autostart_command_matches_exe(command, &expected)
+}
+
+/// Verifica se l'avvio automatico utente di RustBind (`HKCU\...\Run\RustBind`) è abilitato
+/// e punta all'eseguibile corrente.
 pub fn is_autostart_enabled() -> Result<bool, PlatformError> {
     let mut hkey = HKEY::default();
     // SAFETY: Apertura in sola lettura della chiave standard HKCU\...\Run con output su `hkey`.
@@ -153,7 +212,41 @@ pub fn is_autostart_enabled() -> Result<bool, PlatformError> {
         )));
     }
 
-    Ok(reg_type == REG_SZ && byte_len > 2)
+    if reg_type != REG_SZ || byte_len < 2 {
+        return Ok(false);
+    }
+    let mut buffer = vec![0u8; byte_len as usize];
+    let mut read_len = byte_len;
+    // SAFETY: buffer dimensionato in base a byte_len restituito dalla prima query su chiave valida.
+    let read_err = unsafe {
+        RegQueryValueExW(
+            safe_key.raw(),
+            AUTOSTART_VALUE_NAME,
+            None,
+            Some(&mut reg_type),
+            Some(buffer.as_mut_ptr()),
+            Some(&mut read_len),
+        )
+    };
+    if read_err != WIN32_ERROR(0) {
+        return Err(PlatformError::OsError(format!(
+            "RegQueryValueExW (lettura valore) fallito: {:?}",
+            read_err
+        )));
+    }
+    if reg_type != REG_SZ || buffer.len() < 2 {
+        return Ok(false);
+    }
+    let units: Vec<u16> = buffer
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&u| u != 0)
+        .collect();
+    if units.is_empty() {
+        return Ok(false);
+    }
+    let command = String::from_utf16_lossy(&units);
+    Ok(is_autostart_command_for_current_exe(&command))
 }
 
 /// Abilita o disabilita l'avvio automatico utente di RustBind in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -284,6 +377,50 @@ pub fn close_window_by_title_best_effort(title: &str) -> bool {
     unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok() }
 }
 
+/// Tagga la finestra della UI con una proprietà Win32 univoca, così che il daemon possa
+/// richiederne la chiusura ordinata senza dipendere dal titolo visibile.
+pub fn tag_ui_window_for_graceful_close(window_handle: isize) -> bool {
+    if window_handle == 0 {
+        return false;
+    }
+    // SAFETY: HWND fornito dal framework della finestra UI; la proprietà resta valida finché la finestra esiste.
+    unsafe {
+        SetPropW(
+            HWND(window_handle as *mut core::ffi::c_void),
+            UI_WINDOW_ID_PROPERTY,
+            Some(HANDLE(UI_WINDOW_ID_VALUE as *mut core::ffi::c_void)),
+        )
+        .is_ok()
+    }
+}
+
+unsafe extern "system" fn enum_close_tagged_ui_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: lparam punta a un bool valido per tutta la durata di EnumWindows.
+    let found = unsafe { &mut *(lparam.0 as *mut bool) };
+    // SAFETY: lettura di una proprietà Win32 su una finestra top-level valida.
+    let prop = unsafe { GetPropW(hwnd, UI_WINDOW_ID_PROPERTY) };
+    if prop.0 as usize == UI_WINDOW_ID_VALUE {
+        // SAFETY: invio asincrono di WM_CLOSE alla sola finestra UI taggata da RustBind.
+        if unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }.is_ok() {
+            *found = true;
+        }
+    }
+    BOOL(1)
+}
+
+/// Chiude in modalità best-effort la finestra UI di RustBind individuata dal suo identificatore.
+pub fn close_ui_window_by_identifier_best_effort() -> bool {
+    let mut found = false;
+    // SAFETY: EnumWindows scorre le finestre top-level finché la callback ritorna TRUE (1).
+    let _ = unsafe {
+        EnumWindows(
+            Some(enum_close_tagged_ui_window),
+            LPARAM(&mut found as *mut bool as isize),
+        )
+    };
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +476,30 @@ mod tests {
     #[test]
     fn test_close_window_empty_title_returns_false() {
         assert!(!close_window_by_title_best_effort(""));
+    }
+
+    #[test]
+    fn test_autostart_command_matches_exe_and_rejects_mismatch() {
+        let expected =
+            Path::new(r"C:\Users\Test User\AppData\Local\Programs\RustBind\rustbind.exe");
+        assert!(autostart_command_matches_exe(
+            r#""C:\Users\Test User\AppData\Local\Programs\RustBind\rustbind.exe""#,
+            expected
+        ));
+        assert!(autostart_command_matches_exe(
+            r#""c:\users\test user\appdata\local\programs\rustbind\RUSTBIND.EXE""#,
+            expected
+        ));
+        assert!(!autostart_command_matches_exe(
+            r#""C:\Other\rustbind.exe""#,
+            expected
+        ));
+        assert!(!autostart_command_matches_exe(
+            r#""C:\Users\Test User\AppData\Local\Programs\RustBind\rustbind.exe" --debug-log"#,
+            expected
+        ));
+        assert!(extract_exe_path_from_autostart_command("").is_none());
+        assert!(extract_exe_path_from_autostart_command("\"\"").is_none());
     }
 
     #[test]
