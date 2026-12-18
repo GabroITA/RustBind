@@ -7927,6 +7927,12 @@ mod tests {
     #[test]
     fn test_file_drop_allowed_only_without_open_modals_and_for_toml() {
         let mut app = RustBindUiApp::new();
+        // Su una macchina senza config il wizard si apre da solo: lo azzeriamo per
+        // rendere il test indipendente dall'ambiente.
+        app.show_wizard = false;
+        app.show_guide = false;
+        app.show_diff_modal = false;
+        app.recovery_draft = None;
         assert!(!app.has_open_modal());
 
         app.pending_delete = Some(PendingDeleteTarget::ExitUnsaved);
