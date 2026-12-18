@@ -400,6 +400,7 @@ struct RustBindUiApp {
     status_view: DaemonStatusView,
     editor: EditorState,
     theme_config: ThemeConfig,
+    ui_scale_slider: f32,
     theme_path: Option<PathBuf>,
     theme_editor_open: bool,
     rule_search_query: String,
@@ -446,6 +447,8 @@ struct RustBindUiApp {
     cached_conflicts: HashMap<usize, RuleTriggerConflict>,
     cached_duplicates: Vec<DuplicateActionCluster>,
     app_picker_search: String,
+    rule_advanced_open: bool,
+    rule_detail_content_fits: bool,
     daemon_diagnostics: Option<DaemonRuntimeDiagnostics>,
     recent_log_warnings: Vec<String>,
     recent_logs_loaded: bool,
@@ -487,6 +490,7 @@ impl RustBindUiApp {
             .as_deref()
             .map(ThemeConfig::load_from_file)
             .unwrap_or_default();
+        let ui_scale_slider = theme_config.ui_scale.clamp(0.8, 1.5);
         editor.language = theme_config.language;
         let rules_split_ratio = theme_config.rules_split_ratio;
         let groups_split_ratio = theme_config.groups_split_ratio;
@@ -521,6 +525,7 @@ impl RustBindUiApp {
             status_view: DaemonStatusView::Loading,
             editor,
             theme_config,
+            ui_scale_slider,
             theme_path,
             theme_editor_open: false,
             rule_search_query: String::new(),
@@ -567,6 +572,8 @@ impl RustBindUiApp {
             cached_conflicts,
             cached_duplicates,
             app_picker_search: String::new(),
+            rule_advanced_open: false,
+            rule_detail_content_fits: true,
             daemon_diagnostics: None,
             recent_log_warnings: Vec::new(),
             recent_logs_loaded: false,
@@ -1785,23 +1792,25 @@ impl RustBindUiApp {
                 let app_picker_search = &mut app.app_picker_search;
                 let mut pending_refresh_apps = false;
                 let mut browse_exe_err: Option<String> = None;
-                let rule = &mut app.editor.draft.rules[rule_idx];
-                ui.strong(s.rule_detail_title);
-                ui.add_space(4.0);
+                let render_detail_body = |ui: &mut egui::Ui| {
+                    let rule = &mut app.editor.draft.rules[rule_idx];
+                    ui.strong(s.rule_detail_title);
+                    ui.add_space(4.0);
 
-                egui::Grid::new(("rule_detail_aligned_grid", lang.code()))
-                    .num_columns(2)
-                    .spacing([12.0, 8.0])
-                    .show(ui, |ui| {
-                        ui.label(s.label_name);
-                        let input_w = (ui.available_width() - 8.0).max(120.0);
-                        ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(input_w));
-                        ui.end_row();
+                    let detail_label_w = 88.0f32;
+                    let detail_row_h = ui.spacing().interact_size.y.max(22.0);
 
-                        ui.label(s.label_groups);
-                        let cell_w = (ui.available_width() - 8.0).max(140.0);
+                    ui.horizontal(|ui| {
                         ui.allocate_ui_with_layout(
-                            egui::vec2(cell_w, 22.0),
+                            egui::vec2(detail_label_w, detail_row_h),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.label(s.label_name);
+                            },
+                        );
+                        let cell_w = ui.available_width();
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(cell_w, detail_row_h),
                             egui::Layout::right_to_left(egui::Align::Center),
                             |ui| {
                                 if ui.button(s.btn_new_group).clicked() {
@@ -1815,39 +1824,54 @@ impl RustBindUiApp {
                                 };
                                 let mut next_groups = effective;
                                 let mut groups_changed = false;
-                                let combo_w = ui.available_width().max(90.0);
-                                egui::ComboBox::from_id_salt("rule_group_selector")
-                                    .width(combo_w)
-                                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                                    .selected_text(combo_text)
-                                    .show_ui(ui, |ui| {
-                                        if ui
-                                            .selectable_label(
-                                                next_groups.is_empty(),
-                                                s.no_group_paren,
+                                let combo_w = 140.0f32;
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(combo_w, detail_row_h),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        egui::ComboBox::from_id_salt("rule_group_selector")
+                                            .width(combo_w)
+                                            .close_behavior(
+                                                egui::PopupCloseBehavior::CloseOnClickOutside,
                                             )
-                                            .clicked()
-                                        {
-                                            next_groups.clear();
-                                            groups_changed = true;
-                                        }
-                                        ui.separator();
-                                        for group_name in &available_groups {
-                                            let mut checked =
-                                                next_groups.iter().any(|g| g == group_name);
-                                            if ui.checkbox(&mut checked, group_name).clicked() {
-                                                if checked {
-                                                    if !next_groups.iter().any(|g| g == group_name)
-                                                    {
-                                                        next_groups.push(group_name.clone());
-                                                    }
-                                                } else {
-                                                    next_groups.retain(|g| g != group_name);
+                                            .selected_text(combo_text)
+                                            .show_ui(ui, |ui| {
+                                                if ui
+                                                    .selectable_label(
+                                                        next_groups.is_empty(),
+                                                        s.no_group_paren,
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    next_groups.clear();
+                                                    groups_changed = true;
                                                 }
-                                                groups_changed = true;
-                                            }
-                                        }
-                                    });
+                                                ui.separator();
+                                                for group_name in &available_groups {
+                                                    let mut checked =
+                                                        next_groups.iter().any(|g| g == group_name);
+                                                    if ui
+                                                        .checkbox(&mut checked, group_name)
+                                                        .clicked()
+                                                    {
+                                                        if checked {
+                                                            if !next_groups
+                                                                .iter()
+                                                                .any(|g| g == group_name)
+                                                            {
+                                                                next_groups
+                                                                    .push(group_name.clone());
+                                                            }
+                                                        } else {
+                                                            next_groups
+                                                                .retain(|g| g != group_name);
+                                                        }
+                                                        groups_changed = true;
+                                                    }
+                                                }
+                                            });
+                                    },
+                                );
                                 if groups_changed {
                                     let is_empty = next_groups.is_empty();
                                     rule.set_groups(next_groups);
@@ -1855,11 +1879,25 @@ impl RustBindUiApp {
                                         rule.enabled = false;
                                     }
                                 }
+                                ui.label(s.label_groups);
+                                let input_w = ui.available_width().max(120.0);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut rule.name)
+                                        .desired_width(input_w),
+                                );
                             },
                         );
-                        ui.end_row();
+                    });
 
-                        ui.label(s.label_trigger);
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(detail_label_w, detail_row_h),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.label(s.label_trigger);
+                            },
+                        );
                         ui.horizontal_wrapped(|ui| {
                             match &mut rule.trigger {
                                 Trigger::Hotkey { binding } => {
@@ -1875,21 +1913,73 @@ impl RustBindUiApp {
                                 pending_start_trigger_capture = Some(rule_idx);
                             }
                         });
-                        ui.end_row();
+                    });
 
-                        Self::render_window_filter_controls(
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(detail_label_w, detail_row_h),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.label(s.label_context);
+                            },
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            let combo_w = 180.0f32;
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(combo_w, detail_row_h),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    Self::render_context_mode_combo(
+                                        ui,
+                                        lang,
+                                        "rule_window_filter_mode",
+                                        combo_w,
+                                        s.rule_context_inherit,
+                                        &mut rule.window_filter,
+                                    );
+                                },
+                            );
+                            let toggle_resp =
+                                Self::render_toggle_switch(ui, app.rule_advanced_open);
+                            let label_resp = ui.add(
+                                egui::Label::new(s.label_show_advanced).sense(egui::Sense::click()),
+                            );
+                            if toggle_resp.clicked() || label_resp.clicked() {
+                                app.rule_advanced_open = !app.rule_advanced_open;
+                            }
+                        });
+                    });
+                    if rule.window_filter.is_some() {
+                        Self::render_context_filter_detail_rows(
                             ui,
                             lang,
-                            "rule_window_filter_mode",
                             "choose_app_scroll_rule",
-                            s.rule_context_inherit,
-                            &mut rule.window_filter,
+                            detail_label_w,
+                            detail_row_h,
+                            rule.window_filter.as_mut(),
                             installed_apps,
                             app_picker_search,
                             &mut pending_refresh_apps,
                             &mut browse_exe_err,
                         );
-                    });
+                    }
+                    if app.rule_advanced_open {
+                        ui.add_space(6.0);
+                        card_frame(ui).show(ui, |ui| {
+                            ui.set_min_width(ui.available_width().max(120.0));
+                            if ui.available_width() >= 360.0 {
+                                ui.columns(2, |cols| {
+                                    Self::render_rule_advanced_column(&mut cols[0], lang, rule, 0);
+                                    Self::render_rule_advanced_column(&mut cols[1], lang, rule, 1);
+                                });
+                            } else {
+                                Self::render_rule_advanced_column(ui, lang, rule, 0);
+                                ui.add_space(6.0);
+                                Self::render_rule_advanced_column(ui, lang, rule, 1);
+                            }
+                        });
+                    }
 
                 if !inherited_group_ctxs.is_empty() {
                     let parts: Vec<String> = inherited_group_ctxs
@@ -1918,68 +2008,6 @@ impl RustBindUiApp {
                         s.warning_empty_context_intersection,
                     );
                 }
-
-                ui.add_space(4.0);
-                let seq_events =
-                    rustbind::engine::circuit_breaker::count_sequence_events(&rule.actions);
-                let seq_delay =
-                    rustbind::engine::circuit_breaker::total_sequence_delay_ms(&rule.actions);
-                ui.small(format!(
-                    "{}: {} · {} ms",
-                    s.label_sequence_stats, seq_events, seq_delay
-                ));
-                if ui.button(s.btn_dry_run).clicked() {
-                    pending_dry_run_rule = true;
-                }
-                ui.add_space(4.0);
-                ui.checkbox(&mut rule.wait_for_modifier_release, s.checkbox_wait_release);
-                ui.checkbox(&mut rule.compatibility_mode, s.checkbox_rule_compatibility);
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(s.label_safety_budget);
-
-                    let mut duration_enabled = rule.max_duration_ms.is_some();
-                    if ui
-                        .checkbox(&mut duration_enabled, s.budget_max_duration)
-                        .changed()
-                    {
-                        rule.max_duration_ms = duration_enabled.then_some(10_000);
-                    }
-                    if let Some(value) = &mut rule.max_duration_ms {
-                        ui.add(
-                            egui::DragValue::new(value)
-                                .range(1..=MAX_RULE_DURATION_BUDGET_MS)
-                                .speed(100.0),
-                        );
-                    }
-
-                    let mut events_enabled = rule.max_events.is_some();
-                    if ui.checkbox(&mut events_enabled, s.budget_max_events).changed() {
-                        rule.max_events = events_enabled.then_some(100);
-                    }
-                    if let Some(value) = &mut rule.max_events {
-                        ui.add(
-                            egui::DragValue::new(value)
-                                .range(1..=MAX_RULE_EVENTS_BUDGET)
-                                .speed(1.0),
-                        );
-                    }
-
-                    let mut delay_enabled = rule.max_total_delay_ms.is_some();
-                    if ui
-                        .checkbox(&mut delay_enabled, s.budget_max_delay)
-                        .changed()
-                    {
-                        rule.max_total_delay_ms = delay_enabled.then_some(10_000);
-                    }
-                    if let Some(value) = &mut rule.max_total_delay_ms {
-                        ui.add(
-                            egui::DragValue::new(value)
-                                .range(1..=MAX_RULE_TOTAL_DELAY_BUDGET_MS)
-                                .speed(100.0),
-                        );
-                    }
-                });
 
                 if let Some(reason) = daemon_skipped_by_id.get(&rule.id) {
                     ui.add_space(4.0);
@@ -2058,90 +2086,101 @@ impl RustBindUiApp {
                 };
                 let preview_take = preview_actions.len().min(remaining_cap);
 
-                ui.strong(lang.fmt_actions_header(action_count, MAX_ACTIONS_PER_SEQUENCE));
-
                 let can_add = action_count < MAX_ACTIONS_PER_SEQUENCE;
-                #[derive(Clone, Copy)]
-                enum ActionToolbarItem {
-                    Add(NewActionKind),
-                    Record,
-                }
-                let top_row: [(&str, ActionToolbarItem); 8] = [
-                    (s.btn_record_actions, ActionToolbarItem::Record),
-                    ("KeyClick", ActionToolbarItem::Add(NewActionKind::KeyClick)),
-                    ("KeyChord", ActionToolbarItem::Add(NewActionKind::KeyChord)),
-                    ("KeyDown", ActionToolbarItem::Add(NewActionKind::KeyDown)),
-                    ("KeyUp", ActionToolbarItem::Add(NewActionKind::KeyUp)),
-                    ("SendText", ActionToolbarItem::Add(NewActionKind::SendText)),
-                    ("Repeat", ActionToolbarItem::Add(NewActionKind::Repeat)),
-                    ("ToggleKey", ActionToolbarItem::Add(NewActionKind::ToggleKey)),
-                ];
-                let bottom_row: [(&str, ActionToolbarItem); 7] = [
-                    ("Delay", ActionToolbarItem::Add(NewActionKind::Delay)),
-                    (
-                        "MouseClick",
-                        ActionToolbarItem::Add(NewActionKind::MouseClick),
-                    ),
-                    (
-                        "MouseDown",
-                        ActionToolbarItem::Add(NewActionKind::MouseDown),
-                    ),
-                    ("MouseUp", ActionToolbarItem::Add(NewActionKind::MouseUp)),
-                    (
-                        "MouseScroll",
-                        ActionToolbarItem::Add(NewActionKind::MouseScroll),
-                    ),
-                    (
-                        "MouseMove",
-                        ActionToolbarItem::Add(NewActionKind::MouseMove),
-                    ),
-                    (
-                        "MouseDrag",
-                        ActionToolbarItem::Add(NewActionKind::MouseDrag),
-                    ),
-                ];
+                let seq_events =
+                    rustbind::engine::circuit_breaker::count_sequence_events(&rule.actions);
+                let seq_delay =
+                    rustbind::engine::circuit_breaker::total_sequence_delay_ms(&rule.actions);
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(lang.fmt_actions_header(action_count, MAX_ACTIONS_PER_SEQUENCE));
+                    let record_btn = egui::Button::new(s.btn_record_actions);
+                    if ui.add_enabled(can_add, record_btn).clicked() {
+                        pending_start_action_capture = Some(rule_idx);
+                    }
+                    if ui.button(s.btn_dry_run).clicked() {
+                        pending_dry_run_rule = true;
+                    }
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!(
+                                "{}: {} · {} ms",
+                                s.label_sequence_stats, seq_events, seq_delay
+                            ))
+                            .small()
+                            .weak(),
+                        )
+                        .selectable(false),
+                    );
+                });
+                ui.add_space(4.0);
 
-                let btn_font = egui::TextStyle::Button.resolve(ui.style());
-                let body_font = egui::TextStyle::Body.resolve(ui.style());
-                let btn_pad_x = ui.spacing().button_padding.x * 2.0 + 2.0;
-                let measure_btn_w = |label: &str| -> f32 {
-                    let text_w = ui
-                        .painter()
-                        .layout_no_wrap(label.to_string(), btn_font.clone(), egui::Color32::WHITE)
-                        .size()
-                        .x;
-                    (text_w + btn_pad_x).ceil()
-                };
-                let toolbar_cols = top_row.len().max(bottom_row.len());
-                let mut col_widths = vec![0.0f32; toolbar_cols];
-                for col in 0..toolbar_cols {
-                    let top_w = measure_btn_w(top_row[col].0);
-                    let bottom_w = bottom_row
-                        .get(col)
-                        .map_or(0.0, |(lbl, _)| measure_btn_w(lbl));
-                    col_widths[col] = top_w.max(bottom_w);
-                }
-
-                for row in [&top_row[..], &bottom_row[..]] {
+                // Gruppi di azioni in griglia a 3 colonne, come una palette.
+                let groups: [(&str, &[(&str, NewActionKind)]); 3] = [
+                    (
+                        s.actions_group_keyboard,
+                        &[
+                            ("KeyClick", NewActionKind::KeyClick),
+                            ("KeyChord", NewActionKind::KeyChord),
+                            ("SendText", NewActionKind::SendText),
+                            ("KeyDown", NewActionKind::KeyDown),
+                            ("KeyUp", NewActionKind::KeyUp),
+                            ("ToggleKey", NewActionKind::ToggleKey),
+                        ],
+                    ),
+                    (
+                        s.actions_group_mouse,
+                        &[
+                            ("MouseClick", NewActionKind::MouseClick),
+                            ("MouseDown", NewActionKind::MouseDown),
+                            ("MouseUp", NewActionKind::MouseUp),
+                            ("MouseMove", NewActionKind::MouseMove),
+                            ("MouseDrag", NewActionKind::MouseDrag),
+                            ("MouseScroll", NewActionKind::MouseScroll),
+                        ],
+                    ),
+                    (
+                        s.actions_group_flow,
+                        &[
+                            ("Delay", NewActionKind::Delay),
+                            ("Repeat", NewActionKind::Repeat),
+                        ],
+                    ),
+                ];
+                let grid_gap = 6.0f32;
+                let toolbar_btn_font = egui::TextStyle::Button.resolve(ui.style());
+                let toolbar_btn_pad = ui.spacing().button_padding.x * 2.0 + 4.0;
+                for (heading, items) in groups.iter() {
+                    ui.label(egui::RichText::new(*heading).small().weak());
+                    let mut btn_w = 0.0f32;
+                    for (label, _) in items.iter() {
+                        let text_w = ui
+                            .painter()
+                            .layout_no_wrap(
+                                (*label).to_string(),
+                                toolbar_btn_font.clone(),
+                                egui::Color32::WHITE,
+                            )
+                            .size()
+                            .x;
+                        btn_w = btn_w.max((text_w + toolbar_btn_pad).ceil());
+                    }
+                    let btn_w = btn_w.max(60.0);
+                    let max_w = ui.available_width();
+                    let btn_w = btn_w.min(max_w.max(60.0));
                     ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        for (col, (label, item)) in row.iter().enumerate() {
-                            let btn = egui::Button::new(*label)
-                                .min_size(egui::vec2(col_widths[col], 0.0));
+                        ui.spacing_mut().item_spacing = egui::vec2(grid_gap, grid_gap);
+                        for (label, kind) in items.iter() {
+                            let btn = egui::Button::new(*label).min_size(egui::vec2(btn_w, 0.0));
                             if ui.add_enabled(can_add, btn).clicked() {
-                                match item {
-                                    ActionToolbarItem::Add(kind) => {
-                                        pending_add_action = Some(*kind)
-                                    }
-                                    ActionToolbarItem::Record => {
-                                        pending_start_action_capture = Some(rule_idx);
-                                    }
-                                }
+                                pending_add_action = Some(*kind);
                             }
                         }
                     });
+                    ui.add_space(6.0);
                 }
                 ui.add_space(4.0);
+                let body_font = egui::TextStyle::Body.resolve(ui.style());
+                let btn_font = egui::TextStyle::Button.resolve(ui.style());
 
                 let action_type_label = |act: &InputAction| -> &'static str {
                     match act {
@@ -2584,6 +2623,26 @@ impl RustBindUiApp {
                 {
                     pending_import_rule_actions = Some(released.source_rule_idx);
                 }
+                };
+                if fill_height {
+                    let bar_vis = if app.rule_detail_content_fits {
+                        egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+                    } else {
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+                    };
+                    let out = egui::ScrollArea::vertical()
+                        .id_salt("rule_detail_scroll")
+                        .hscroll(false)
+                        .auto_shrink([false, false])
+                        .scroll_bar_visibility(bar_vis)
+                        .show(ui, |ui| {
+                            render_detail_body(ui);
+                        });
+                    app.rule_detail_content_fits =
+                        out.content_size.y <= out.inner_rect.height() + 2.0;
+                } else {
+                    render_detail_body(ui);
+                }
             },
         );
 
@@ -2702,6 +2761,348 @@ impl RustBindUiApp {
                 ActionCaptureState::new(rule_idx),
             )));
         }
+    }
+
+    fn render_rule_advanced_column(
+        ui: &mut egui::Ui,
+        lang: Language,
+        rule: &mut rustbind::core::rule::Rule,
+        column: usize,
+    ) {
+        let s = lang.s();
+        if column == 0 {
+            ui.checkbox(&mut rule.wait_for_modifier_release, s.checkbox_wait_release);
+            ui.add_space(4.0);
+            {
+                let mut duration_enabled = rule.max_duration_ms.is_some();
+                if ui
+                    .checkbox(&mut duration_enabled, s.budget_max_duration)
+                    .changed()
+                {
+                    rule.max_duration_ms = duration_enabled.then_some(10_000);
+                }
+                if let Some(value) = &mut rule.max_duration_ms {
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .range(1..=MAX_RULE_DURATION_BUDGET_MS)
+                            .speed(100.0),
+                    );
+                }
+            }
+            ui.add_space(4.0);
+            {
+                let mut delay_enabled = rule.max_total_delay_ms.is_some();
+                if ui
+                    .checkbox(&mut delay_enabled, s.budget_max_delay)
+                    .changed()
+                {
+                    rule.max_total_delay_ms = delay_enabled.then_some(10_000);
+                }
+                if let Some(value) = &mut rule.max_total_delay_ms {
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .range(1..=MAX_RULE_TOTAL_DELAY_BUDGET_MS)
+                            .speed(100.0),
+                    );
+                }
+            }
+        } else {
+            ui.checkbox(&mut rule.compatibility_mode, s.checkbox_rule_compatibility);
+            ui.add_space(4.0);
+            {
+                let mut events_enabled = rule.max_events.is_some();
+                if ui
+                    .checkbox(&mut events_enabled, s.budget_max_events)
+                    .changed()
+                {
+                    rule.max_events = events_enabled.then_some(100);
+                }
+                if let Some(value) = &mut rule.max_events {
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .range(1..=MAX_RULE_EVENTS_BUDGET)
+                            .speed(1.0),
+                    );
+                }
+            }
+        }
+    }
+
+    fn render_toggle_switch(ui: &mut egui::Ui, on: bool) -> egui::Response {
+        let size = egui::vec2(34.0, 18.0);
+        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+        let t = ui.ctx().animate_bool(resp.id, on);
+        let visuals = ui.style().interact(&resp);
+        let idle_bg = ui.visuals().widgets.inactive.bg_fill;
+        let on_bg = ui.visuals().selection.bg_fill;
+        let bg = idle_bg.lerp_to_gamma(on_bg, t);
+        let radius = rect.height() * 0.5;
+        ui.painter().rect_filled(rect, radius, bg);
+        ui.painter()
+            .rect_stroke(rect, radius, visuals.bg_stroke, egui::StrokeKind::Inside);
+        let knob_r = radius - 2.5;
+        let cx = egui::lerp((rect.left() + radius)..=(rect.right() - radius), t);
+        let knob_color = if on {
+            egui::Color32::WHITE
+        } else {
+            ui.visuals().weak_text_color()
+        };
+        ui.painter()
+            .circle_filled(egui::pos2(cx, rect.center().y), knob_r, knob_color);
+        resp
+    }
+
+    fn render_context_mode_combo(
+        ui: &mut egui::Ui,
+        lang: Language,
+        combo_id_salt: impl egui::AsIdSalt,
+        width: f32,
+        global_label: &str,
+        window_filter: &mut Option<WindowFilter>,
+    ) {
+        let s = lang.s();
+        let selected_ctx_label = match window_filter.as_ref().map(|wf| wf.mode) {
+            None => global_label,
+            Some(WindowFilterMode::Include) => s.context_mode_include,
+            Some(WindowFilterMode::Exclude) => s.context_mode_exclude,
+        };
+        egui::ComboBox::from_id_salt(combo_id_salt)
+            .width(width)
+            .selected_text(selected_ctx_label)
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(window_filter.is_none(), global_label)
+                    .clicked()
+                {
+                    *window_filter = None;
+                }
+                if ui
+                    .selectable_label(
+                        window_filter
+                            .as_ref()
+                            .is_some_and(|wf| wf.mode == WindowFilterMode::Include),
+                        s.context_mode_include,
+                    )
+                    .clicked()
+                {
+                    match window_filter {
+                        Some(wf) => wf.mode = WindowFilterMode::Include,
+                        None => {
+                            *window_filter = Some(WindowFilter {
+                                mode: WindowFilterMode::Include,
+                                process_name: None,
+                                title_contains: None,
+                                class_name: None,
+                                fullscreen: None,
+                            });
+                        }
+                    }
+                }
+                if ui
+                    .selectable_label(
+                        window_filter
+                            .as_ref()
+                            .is_some_and(|wf| wf.mode == WindowFilterMode::Exclude),
+                        s.context_mode_exclude,
+                    )
+                    .clicked()
+                {
+                    match window_filter {
+                        Some(wf) => wf.mode = WindowFilterMode::Exclude,
+                        None => {
+                            *window_filter = Some(WindowFilter {
+                                mode: WindowFilterMode::Exclude,
+                                process_name: None,
+                                title_contains: None,
+                                class_name: None,
+                                fullscreen: None,
+                            });
+                        }
+                    }
+                }
+            });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_context_filter_detail_rows(
+        ui: &mut egui::Ui,
+        lang: Language,
+        scroll_id_salt: &str,
+        label_col_w: f32,
+        row_h: f32,
+        window_filter: Option<&mut WindowFilter>,
+        installed_apps: &[InstalledAppEntry],
+        app_picker_search: &mut String,
+        pending_refresh_apps: &mut bool,
+        browse_exe_err: &mut Option<String>,
+    ) {
+        let s = lang.s();
+        let Some(wf) = window_filter else {
+            return;
+        };
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_col_w, row_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.label(s.label_process_exe);
+                },
+            );
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(s.btn_browse_exe).clicked() {
+                    match pick_exe_file() {
+                        Ok(Some(exe_name)) => {
+                            append_filter_token(&mut wf.process_name, &exe_name);
+                        }
+                        Ok(None) => {}
+                        Err(err) => *browse_exe_err = Some(err),
+                    }
+                }
+                egui::containers::menu::MenuButton::new(s.btn_choose_app)
+                    .config(
+                        egui::containers::menu::MenuConfig::new()
+                            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+                    )
+                    .ui(ui, |ui| {
+                        ui.set_min_width(300.0);
+                        ui.set_max_width(360.0);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button(s.btn_refresh_apps).clicked() {
+                                        *pending_refresh_apps = true;
+                                    }
+                                    let search_w = ui.available_width().max(100.0);
+                                    ui.add(
+                                        egui::TextEdit::singleline(app_picker_search)
+                                            .desired_width(search_w)
+                                            .hint_text(s.search_apps_hint),
+                                    );
+                                },
+                            );
+                        });
+                        ui.separator();
+                        let query = app_picker_search.trim().to_lowercase();
+                        let filtered: Vec<&InstalledAppEntry> = installed_apps
+                            .iter()
+                            .filter(|entry| {
+                                query.is_empty()
+                                    || entry.display_label().to_lowercase().contains(&query)
+                            })
+                            .collect();
+                        let mut close_menu = false;
+                        if filtered.is_empty() {
+                            ui.small(s.no_apps_found);
+                        } else {
+                            egui::ScrollArea::vertical()
+                                .id_salt(scroll_id_salt)
+                                .min_scrolled_height(260.0)
+                                .max_height(280.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    for entry in filtered {
+                                        if ui.button(entry.display_label()).clicked() {
+                                            append_filter_token(
+                                                &mut wf.process_name,
+                                                &entry.process_name,
+                                            );
+                                            close_menu = true;
+                                        }
+                                    }
+                                });
+                        }
+                        if close_menu {
+                            ui.close();
+                        }
+                    });
+                let mut proc_buf = wf.process_name.clone().unwrap_or_default();
+                let edit_w = ui.available_width().max(70.0);
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut proc_buf)
+                            .desired_width(edit_w)
+                            .hint_text(s.process_exe_hint),
+                    )
+                    .changed()
+                {
+                    let trimmed = proc_buf.trim();
+                    wf.process_name = if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(proc_buf)
+                    };
+                }
+            });
+        });
+
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_col_w, row_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.label(s.label_title_filter);
+                },
+            );
+            let mut title_buf = wf.title_contains.clone().unwrap_or_default();
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut title_buf)
+                        .desired_width(ui.available_width().max(70.0)),
+                )
+                .changed()
+            {
+                let trimmed = title_buf.trim();
+                wf.title_contains = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(title_buf)
+                };
+            }
+        });
+
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_col_w, row_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.label(s.label_class_filter);
+                },
+            );
+            let mut class_buf = wf.class_name.clone().unwrap_or_default();
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut class_buf)
+                        .desired_width(ui.available_width().max(70.0)),
+                )
+                .changed()
+            {
+                let trimmed = class_buf.trim();
+                wf.class_name = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(class_buf)
+                };
+            }
+        });
+
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_col_w, row_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.label(s.label_fullscreen_filter);
+                },
+            );
+            let mut fullscreen = wf.fullscreen.unwrap_or(false);
+            if ui
+                .checkbox(&mut fullscreen, s.checkbox_fullscreen_only)
+                .changed()
+            {
+                wf.fullscreen = fullscreen.then_some(true);
+            }
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3954,6 +4355,24 @@ impl RustBindUiApp {
                     });
 
                     ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.label(s.label_ui_scale);
+                        let resp = ui.add(
+                            egui::Slider::new(&mut self.ui_scale_slider, 0.8..=1.5)
+                                .clamping(egui::SliderClamping::Always),
+                        );
+                        let committed = resp.drag_stopped() || (resp.changed() && !resp.dragged());
+                        if committed {
+                            let scale = self.ui_scale_slider.clamp(0.8, 1.5);
+                            self.ui_scale_slider = scale;
+                            if (self.theme_config.ui_scale - scale).abs() > f32::EPSILON {
+                                self.theme_config.ui_scale = scale;
+                                self.save_theme_preferences();
+                            }
+                        }
+                    });
+
+                    ui.add_space(8.0);
                     ui.strong(s.section_autostart);
                     ui.add_space(4.0);
                     let mut enabled = self.autostart_enabled;
@@ -4784,14 +5203,6 @@ impl RustBindUiApp {
         section_frame().show(ui, |ui| {
             ui.strong(s.section_input_controls);
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(s.label_ui_scale);
-                ui.add(
-                    egui::Slider::new(&mut self.theme_config.ui_scale, 0.8..=1.5)
-                        .clamping(egui::SliderClamping::Always),
-                );
-            });
-            ui.add_space(4.0);
 
             egui::Grid::new("settings_general_grid")
                 .num_columns(2)

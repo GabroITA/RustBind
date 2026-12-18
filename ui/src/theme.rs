@@ -547,7 +547,7 @@ pub const ALL_THEMES: &[ThemePreset] = &[
 pub const DEFAULT_RULES_SPLIT_RATIO: f32 = 0.36;
 pub const DEFAULT_GROUPS_SPLIT_RATIO: f32 = 0.34;
 pub const DEFAULT_WINDOW_W: f32 = 900.0;
-pub const DEFAULT_WINDOW_H: f32 = 620.0;
+pub const DEFAULT_WINDOW_H: f32 = 550.0;
 
 fn clamp_split_ratio(v: f32) -> Option<f32> {
     v.is_finite().then(|| v.clamp(0.18, 0.75))

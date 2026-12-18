@@ -194,6 +194,10 @@ fn main() {
             }
             MessageLoopEvent::Tray(tray_event) => {
                 match tray_event {
+                    TrayEvent::LeftClick => {
+                        // Click sinistro singolo: mostra l'interfaccia di configurazione.
+                        launch_ui_companion();
+                    }
                     TrayEvent::ContextMenu => {
                         // Il menu si apre solo con WM_CONTEXTMENU (tasto destro, Shift+F10 o tasto Menu).
                         // Imposta il flag di menu attivo e scarta gli eventi tray accumulati alla chiusura.

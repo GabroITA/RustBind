@@ -292,8 +292,8 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
     - *Error*: cross mark (red), e.g. `"RustBind - Error (No rules running)"`.
   - Icons generated entirely at runtime in memory via Win32 `CreateIcon` (no embedded binary assets or extra build tools needed for tray states).
 - **User Interaction Semantics**:
-  - *Single Left-Click*: No action (`NIN_SELECT` discarded to prevent accidental toggling).
-  - *Keyboard (`Win+B`)*: Enter and Spacebar represent primary icon activation and, matching single left-click, intentionally take no action. Opening the context menu via keyboard uses `Shift+F10` or the Menu/Application key (generating `WM_CONTEXTMENU`).
+  - *Single Left-Click*: Opens/shows the configuration UI (`rustbind-ui.exe` from the daemon's directory; an already running UI window is focused via single-instance handling) and does not change the daemon state.
+  - *Keyboard (`Win+B`)*: Enter and Spacebar represent primary icon activation (`NIN_KEYSELECT`) and intentionally take no action. Opening the context menu via keyboard uses `Shift+F10` or the Menu/Application key (generating `WM_CONTEXTMENU`).
   - *Context Menu*: Opened exclusively via `WM_CONTEXTMENU` (right-click, `Shift+F10`, or Menu key). While open, no further tray events are queued, and when `TrackPopupMenuEx` returns, pending tray events are drained to avoid accidental reopening.
   - *Double Left-Click*: May **only suspend** the daemon (`runner.pause()`); does nothing if already paused or in Error state. Resuming is allowed via the context menu item, `Resume` IPC command, or configured `resume_hotkey` (all strictly preserving fail-closed `ServiceState::Error`).
 - **Diagnostic Flag `--debug-log`**:

@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NOTIFY_ICON_DATA_FLAGS, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIN_SELECT, NOTIFY_ICON_DATA_FLAGS, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIcon, CreatePopupMenu, DestroyMenu, GetCursorPos, HICON, MF_CHECKED,
@@ -60,6 +60,8 @@ pub const ID_TRAY_GROUP_BASE: u32 = 2000;
 /// Evento di interazione dell'utente con la tray icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
+    /// Click sinistro singolo del mouse: mostra l'interfaccia di configurazione.
+    LeftClick,
     /// Richiesta apertura menu contestuale (click destro del mouse o Shift+F10 / tasto Applicazione).
     ContextMenu,
     /// Doppio click sinistro del mouse (solo sospensione).
@@ -81,9 +83,10 @@ pub enum TrayMenuAction {
 /// Interpreta in modo puro i codici dei messaggi Win32 associati alla tray icon.
 ///
 /// Con `NOTIFYICON_VERSION_4`:
+/// - `NIN_SELECT`: Click sinistro singolo (mostra l'interfaccia di configurazione).
 /// - `WM_CONTEXTMENU`: Apertura del menu contestuale (tasto destro del mouse, Shift+F10 o tasto Menu).
 /// - `WM_LBUTTONDBLCLK`: Doppio click sinistro (solo sospensione).
-/// - Ogni altro evento (ad es. `WM_RBUTTONUP`, `NIN_SELECT`, ecc.) restituisce `None`.
+/// - Ogni altro evento (ad es. `WM_RBUTTONUP`, `NIN_KEYSELECT`, ecc.) restituisce `None`.
 pub fn parse_tray_event(msg: u32, lparam: usize) -> Option<TrayEvent> {
     if msg != WM_TRAY_CALLBACK {
         return None;
@@ -91,6 +94,7 @@ pub fn parse_tray_event(msg: u32, lparam: usize) -> Option<TrayEvent> {
 
     let code = (lparam & 0xFFFF) as u32;
     match code {
+        NIN_SELECT => Some(TrayEvent::LeftClick),
         WM_CONTEXTMENU => Some(TrayEvent::ContextMenu),
         WM_LBUTTONDBLCLK => Some(TrayEvent::DoubleClick),
         _ => None,
@@ -643,7 +647,6 @@ impl Drop for TrayManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::UI::Shell::NIN_SELECT;
     use windows::Win32::UI::WindowsAndMessaging::WM_RBUTTONUP;
 
     #[test]
@@ -685,6 +688,19 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_tray_event_left_click() {
+        assert_eq!(
+            parse_tray_event(WM_TRAY_CALLBACK, NIN_SELECT as usize),
+            Some(TrayEvent::LeftClick)
+        );
+        let lparam_with_uid = ((TRAY_ICON_UID as usize) << 16) | (NIN_SELECT as usize);
+        assert_eq!(
+            parse_tray_event(WM_TRAY_CALLBACK, lparam_with_uid),
+            Some(TrayEvent::LeftClick)
+        );
+    }
+
+    #[test]
     fn test_parse_tray_event_non_context_menu_codes() {
         // WM_CONTEXTMENU apre il menu contestuale
         assert_eq!(
@@ -696,11 +712,8 @@ mod tests {
             parse_tray_event(WM_TRAY_CALLBACK, WM_LBUTTONDBLCLK as usize),
             Some(TrayEvent::DoubleClick)
         );
-        // Codici non gestiti restituiscono None (click singolo NIN_SELECT, WM_RBUTTONUP, codice 0x0401, arbitrario 0x1234)
-        assert_eq!(
-            parse_tray_event(WM_TRAY_CALLBACK, NIN_SELECT as usize),
-            None
-        );
+        // Codici non gestiti restituiscono None (WM_RBUTTONUP, codice 0x0401, arbitrario 0x1234)
+        assert_eq!(parse_tray_event(WM_TRAY_CALLBACK, 0x0401), None);
         assert_eq!(
             parse_tray_event(WM_TRAY_CALLBACK, WM_RBUTTONUP as usize),
             None
