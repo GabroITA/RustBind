@@ -231,10 +231,9 @@ impl HotkeyManager for MockPlatform {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()
+            && conflict == binding
         {
-            if conflict == binding {
-                return Err(PlatformError::HotkeyAlreadyRegistered(*binding));
-            }
+            return Err(PlatformError::HotkeyAlreadyRegistered(*binding));
         }
 
         let mut hotkeys = self

@@ -84,10 +84,9 @@ pub fn resolve_autostart_exe_path(current_exe: &Path) -> PathBuf {
         .and_then(|n| n.to_str())
         .is_some_and(|name| name.eq_ignore_ascii_case("rustbind-ui.exe"));
 
-    if is_ui_exe {
-        if let Some(daemon_sibling) = resolve_sibling_exe_path(current_exe, "rustbind.exe") {
-            return daemon_sibling;
-        }
+    if is_ui_exe && let Some(daemon_sibling) = resolve_sibling_exe_path(current_exe, "rustbind.exe")
+    {
+        return daemon_sibling;
     }
 
     current_exe.to_path_buf()
@@ -238,8 +237,10 @@ pub fn is_autostart_enabled() -> Result<bool, PlatformError> {
         return Ok(false);
     }
     let units: Vec<u16> = buffer
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .take_while(|&u| u != 0)
         .collect();
     if units.is_empty() {

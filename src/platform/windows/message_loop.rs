@@ -80,17 +80,16 @@ unsafe extern "system" fn message_loop_wndproc(
             }
 
             // Mentre il menu è aperto non si processano né accodano altri eventi tray
-            if !is_menu_active() {
-                if let Some(tray_event) = parse_tray_event(msg, lparam.0 as usize) {
-                    PENDING_EVENTS
-                        .with(|q| q.borrow_mut().push_back(MessageLoopEvent::Tray(tray_event)));
-                    // SAFETY: I messaggi della shell possono arrivare tramite SendMessage sincrono
-                    // durante l'attesa di GetMessageW. PostMessageW assicura che GetMessageW si sblocchi immediatamente.
-                    unsafe {
-                        if let Err(err) = PostMessageW(Some(hwnd), WM_WAKEUP, WPARAM(0), LPARAM(0))
-                        {
-                            tracing::warn!(error = %err, "PostMessageW(WM_WAKEUP) fallito in wndproc su WM_TRAY_CALLBACK");
-                        }
+            if !is_menu_active()
+                && let Some(tray_event) = parse_tray_event(msg, lparam.0 as usize)
+            {
+                PENDING_EVENTS
+                    .with(|q| q.borrow_mut().push_back(MessageLoopEvent::Tray(tray_event)));
+                // SAFETY: I messaggi della shell possono arrivare tramite SendMessage sincrono
+                // durante l'attesa di GetMessageW. PostMessageW assicura che GetMessageW si sblocchi immediatamente.
+                unsafe {
+                    if let Err(err) = PostMessageW(Some(hwnd), WM_WAKEUP, WPARAM(0), LPARAM(0)) {
+                        tracing::warn!(error = %err, "PostMessageW(WM_WAKEUP) fallito in wndproc su WM_TRAY_CALLBACK");
                     }
                 }
             }

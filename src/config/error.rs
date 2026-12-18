@@ -182,14 +182,13 @@ fn calculate_line_col(content: &str, span_start: usize) -> (usize, usize) {
 }
 
 fn parse_line_col_from_str(s: &str) -> (Option<usize>, Option<usize>) {
-    if let Some(first_line) = s.lines().next() {
-        if let Some(rest) = first_line.strip_prefix("TOML parse error at line ") {
-            if let Some((line_part, col_part)) = rest.split_once(", column ") {
-                let line = line_part.trim().parse::<usize>().ok();
-                let col = col_part.trim().parse::<usize>().ok();
-                return (line, col);
-            }
-        }
+    if let Some(first_line) = s.lines().next()
+        && let Some(rest) = first_line.strip_prefix("TOML parse error at line ")
+        && let Some((line_part, col_part)) = rest.split_once(", column ")
+    {
+        let line = line_part.trim().parse::<usize>().ok();
+        let col = col_part.trim().parse::<usize>().ok();
+        return (line, col);
     }
     (None, None)
 }

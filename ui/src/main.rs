@@ -6419,14 +6419,14 @@ impl RustBindUiApp {
             self.show_toast(true, s.toast_drop_only_toml);
             return;
         }
-        if let Ok(raw) = std::fs::read_to_string(src_path) {
-            if let Ok(imported) = CustomTheme::from_toml_str(&raw) {
-                self.theme_config.custom_theme = imported;
-                self.theme_config.theme_id = ThemeId::Custom;
-                self.apply_and_save_theme(ctx);
-                self.show_toast(false, s.toast_theme_imported);
-                return;
-            }
+        if let Ok(raw) = std::fs::read_to_string(src_path)
+            && let Ok(imported) = CustomTheme::from_toml_str(&raw)
+        {
+            self.theme_config.custom_theme = imported;
+            self.theme_config.theme_id = ThemeId::Custom;
+            self.apply_and_save_theme(ctx);
+            self.show_toast(false, s.toast_theme_imported);
+            return;
         }
         self.import_config_file_from_path(ctx, src_path);
     }
