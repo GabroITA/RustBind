@@ -21,7 +21,7 @@ use crate::platform::windows::single_instance::SingleInstanceGuard;
 use crate::updater::{
     GITHUB_LATEST_API_URL, GITHUB_RELEASES_LATEST_URL, ReleaseInfo, UpdateCheckOutcome,
     clear_update_cache, default_local_data_dir, default_update_cache_path, is_newer_version,
-    parse_github_latest_release_json, parse_sha256_manifest_for_file, sha256_file,
+    parse_github_latest_release_json, required_sha256_entry, sha256_file,
     validate_allowed_https_url, write_update_cache,
 };
 
@@ -285,30 +285,28 @@ pub fn download_stage_and_launch_updater(release: &ReleaseInfo) -> Result<(), St
         f.sync_all().map_err(|e| e.to_string())?;
     }
 
-    let manifest_text = if let Some(sha_url) = release.sha256_url.as_deref() {
-        let sha_resp = winhttp_get_bytes(sha_url, MAX_SHA256_TXT_BYTES, None)?;
-        if !(200..300).contains(&sha_resp.status_code) {
-            return Err(format!(
-                "Download checksum SHA-256 fallito (HTTP {})",
-                sha_resp.status_code
-            ));
-        }
-        Some(
-            String::from_utf8(sha_resp.body)
-                .map_err(|_| "Manifest SHA-256 non valido".to_string())?,
-        )
-    } else {
-        None
-    };
-
-    if let Some(manifest) = &manifest_text
-        && let Some(expected_zip_hash) = parse_sha256_manifest_for_file(manifest, &zip_filename)
-    {
-        let actual = sha256_file(&zip_path)?;
-        if actual != expected_zip_hash {
-            return Err("Verifica integrita' SHA-256 dello zip fallita".to_string());
-        }
+    // Verifica di integrità fail-closed: il manifest SHA-256 e le voci per lo zip e per
+    // tutti i binari sono obbligatori. Nessun aggiornamento viene eseguito senza verifica.
+    let sha_url = release.sha256_url.as_deref().ok_or_else(|| {
+        "Manifest SHA-256 non disponibile nella release GitHub: aggiornamento rifiutato".to_string()
+    })?;
+    let sha_resp = winhttp_get_bytes(sha_url, MAX_SHA256_TXT_BYTES, None)?;
+    if !(200..300).contains(&sha_resp.status_code) {
+        return Err(format!(
+            "Download checksum SHA-256 fallito (HTTP {})",
+            sha_resp.status_code
+        ));
     }
+    let manifest_text =
+        String::from_utf8(sha_resp.body).map_err(|_| "Manifest SHA-256 non valido".to_string())?;
+
+    let expected_zip_hash = required_sha256_entry(&manifest_text, &zip_filename)?;
+    let actual_zip_hash = sha256_file(&zip_path)?;
+    if actual_zip_hash != expected_zip_hash {
+        return Err("Verifica integrita' SHA-256 dello zip fallita".to_string());
+    }
+
+    validate_zip_archive_entries(&zip_path)?;
 
     let staged_dir = work_dir.join("staged");
     fs::create_dir_all(&staged_dir).map_err(|e| e.to_string())?;
@@ -331,13 +329,10 @@ pub fn download_stage_and_launch_updater(release: &ReleaseInfo) -> Result<(), St
                 "Eseguibile '{bin}' mancante nel pacchetto scaricato"
             ));
         }
-        if let Some(manifest) = &manifest_text
-            && let Some(expected_bin_hash) = parse_sha256_manifest_for_file(manifest, bin)
-        {
-            let actual = sha256_file(&bin_path)?;
-            if actual != expected_bin_hash {
-                return Err(format!("Verifica integrita' SHA-256 fallita per {bin}"));
-            }
+        let expected_bin_hash = required_sha256_entry(&manifest_text, bin)?;
+        let actual = sha256_file(&bin_path)?;
+        if actual != expected_bin_hash {
+            return Err(format!("Verifica integrita' SHA-256 fallita per {bin}"));
         }
     }
 
@@ -394,16 +389,91 @@ fn wait_until_mutex_free(
     false
 }
 
-fn copy_binary_with_retry(src: &Path, dst: &Path) -> Result<(), String> {
+/// Verifica che una voce dell'archivio abbia un percorso relativo e sicuro (niente traversal o path assoluti).
+fn is_safe_archive_entry(entry: &str) -> bool {
+    let trimmed = entry.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return false;
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
+        return false;
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return false;
+    }
+    !trimmed
+        .split(['/', '\\'])
+        .any(|part| part == ".." || part == ".")
+}
+
+fn validate_zip_archive_entries(zip_path: &Path) -> Result<(), String> {
+    let output = Command::new("tar.exe")
+        .arg("-tf")
+        .arg(zip_path)
+        .output()
+        .map_err(|e| format!("Lettura elenco archivio fallita (`tar.exe`): {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Lettura elenco archivio terminata con stato {}",
+            output.status
+        ));
+    }
+    let listing = String::from_utf8(output.stdout)
+        .map_err(|_| "Elenco archivio non valido (UTF-8)".to_string())?;
+    for entry in listing.lines() {
+        if !is_safe_archive_entry(entry) {
+            return Err(format!(
+                "Archivio rifiutato: voce con percorso non sicuro ('{entry}')"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn path_within(child: &Path, parent: &Path) -> bool {
+    let canonical_child = fs::canonicalize(child).unwrap_or_else(|_| child.to_path_buf());
+    let canonical_parent = fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
+    canonical_child.starts_with(&canonical_parent)
+}
+
+/// Valida che `staged_dir` sia una cartella di staging gestita dall'updater.
+fn validate_staged_dir(staged_dir: &Path) -> Result<(), String> {
+    let local_root = default_local_data_dir()
+        .ok_or_else(|| "Impossibile risolvere %LOCALAPPDATA%\\RustBind".to_string())?;
+    let updates_dir = local_root.join("updates");
+    if !staged_dir.is_dir() || !path_within(staged_dir, &updates_dir) {
+        return Err("Directory di staging aggiornamento non valida".to_string());
+    }
+    Ok(())
+}
+
+/// Valida la directory di installazione destinataria dell'aggiornamento.
+fn validate_install_dir(install_dir: &Path) -> Result<(), String> {
+    if !install_dir.is_dir() {
+        return Err("Directory di installazione assente".to_string());
+    }
+    if !install_dir.join("rustbind.exe").is_file() || !install_dir.join("rustbind-ui.exe").is_file()
+    {
+        return Err(
+            "Directory di installazione non valida: installazione RustBind non trovata".to_string(),
+        );
+    }
+    if let Some(local_root) = default_local_data_dir()
+        && path_within(install_dir, &local_root.join("updates"))
+    {
+        return Err(
+            "Directory di installazione non valida: cartella di staging rifiutata".to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn copy_file_with_retry(src: &Path, dst: &Path) -> Result<(), String> {
     for attempt in 0..15 {
         match fs::copy(src, dst) {
             Ok(_) => return Ok(()),
             Err(err) if attempt < 14 => {
-                if attempt == 7 {
-                    let backup = dst.with_extension("exe.old");
-                    let _ = fs::remove_file(&backup);
-                    let _ = fs::rename(dst, &backup);
-                }
                 let _ = err;
                 std::thread::sleep(Duration::from_millis(150));
             }
@@ -413,14 +483,96 @@ fn copy_binary_with_retry(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn run_staged_apply(install_dir: &Path, restart_daemon: bool) -> Result<(), String> {
-    if !install_dir.is_dir() {
-        return Err("Directory di installazione assente".to_string());
+fn rename_with_retry(src: &Path, dst: &Path) -> Result<(), String> {
+    for attempt in 0..15 {
+        match fs::rename(src, dst) {
+            Ok(()) => return Ok(()),
+            Err(err) if attempt < 14 => {
+                let _ = err;
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Err(err) => return Err(err.to_string()),
+        }
     }
+    Ok(())
+}
+
+/// Applica i binari in staging in modo transazionale: se un passaggio fallisce,
+/// i binari precedenti vengono ripristinati.
+fn apply_binaries_with_rollback(staged_dir: &Path, install_dir: &Path) -> Result<(), String> {
+    let mut new_paths: Vec<PathBuf> = Vec::new();
+    let mut old_paths: Vec<(PathBuf, PathBuf)> = Vec::new();
+
+    // 1. Copia i nuovi binari in file temporanei nella directory di installazione.
+    for bin in REQUIRED_BINS {
+        let new_path = install_dir.join(format!("{bin}.new"));
+        if new_path.exists() {
+            let _ = fs::remove_file(&new_path);
+        }
+        if let Err(err) = copy_file_with_retry(&staged_dir.join(bin), &new_path) {
+            let _ = fs::remove_file(&new_path);
+            for path in &new_paths {
+                let _ = fs::remove_file(path);
+            }
+            return Err(format!("Copia nuovo binario '{bin}' fallita: {err}"));
+        }
+        new_paths.push(new_path);
+    }
+
+    // 2. Sposta i binari esistenti in backup `.old`.
+    for bin in REQUIRED_BINS {
+        let target = install_dir.join(bin);
+        let old = install_dir.join(format!("{bin}.old"));
+        if old.exists() {
+            let _ = fs::remove_file(&old);
+        }
+        if target.exists() {
+            if let Err(err) = rename_with_retry(&target, &old) {
+                for (saved_target, saved_old) in old_paths.iter().rev() {
+                    let _ = fs::rename(saved_old, saved_target);
+                }
+                for path in &new_paths {
+                    let _ = fs::remove_file(path);
+                }
+                return Err(format!("Preparazione aggiornamento '{bin}' fallita: {err}"));
+            }
+            old_paths.push((target, old));
+        }
+    }
+
+    // 3. Installa i nuovi binari.
+    for (idx, bin) in REQUIRED_BINS.iter().enumerate() {
+        let target = install_dir.join(bin);
+        if let Err(err) = rename_with_retry(&new_paths[idx], &target) {
+            for (saved_target, _) in &old_paths {
+                let _ = fs::remove_file(saved_target);
+            }
+            for (saved_target, saved_old) in old_paths.iter().rev() {
+                let _ = fs::rename(saved_old, saved_target);
+            }
+            for path in new_paths.iter().skip(idx) {
+                let _ = fs::remove_file(path);
+            }
+            return Err(format!(
+                "Installazione nuovo binario '{bin}' fallita: {err}"
+            ));
+        }
+    }
+
+    // 4. Rimuove i backup dopo il successo.
+    for (_, old) in &old_paths {
+        let _ = fs::remove_file(old);
+    }
+    Ok(())
+}
+
+fn run_staged_apply(install_dir: &Path, restart_daemon: bool) -> Result<(), String> {
+    validate_install_dir(install_dir)?;
     let staged_exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let staged_dir = staged_exe
         .parent()
         .ok_or_else(|| "Directory stage non valida".to_string())?;
+    validate_staged_dir(staged_dir)?;
 
     for bin in REQUIRED_BINS {
         if !staged_dir.join(bin).is_file() {
@@ -439,9 +591,7 @@ fn run_staged_apply(install_dir: &Path, restart_daemon: bool) -> Result<(), Stri
         }
     }
 
-    for bin in REQUIRED_BINS {
-        copy_binary_with_retry(&staged_dir.join(bin), &install_dir.join(bin))?;
-    }
+    apply_binaries_with_rollback(staged_dir, install_dir)?;
     let readme_src = staged_dir.join("README.txt");
     if readme_src.is_file() {
         let _ = fs::copy(readme_src, install_dir.join("README.txt"));
@@ -459,15 +609,17 @@ fn run_staged_apply(install_dir: &Path, restart_daemon: bool) -> Result<(), Stri
     Ok(())
 }
 
-/// Rimuove in modalità best-effort eventuali file `.exe.old` o staging di aggiornamenti precedenti.
+/// Rimuove in modalità best-effort eventuali file `.exe.old`/`.new` o staging di aggiornamenti precedenti.
 pub fn cleanup_stale_update_artifacts() {
     if let Ok(current_exe) = std::env::current_exe()
         && let Some(dir) = current_exe.parent()
     {
         for bin in REQUIRED_BINS {
-            let old = dir.join(bin).with_extension("exe.old");
-            if old.exists() {
-                let _ = fs::remove_file(old);
+            for suffix in ["exe.old", "exe.new"] {
+                let leftover = dir.join(bin).with_extension(suffix);
+                if leftover.exists() {
+                    let _ = fs::remove_file(leftover);
+                }
             }
         }
     }
@@ -476,5 +628,70 @@ pub fn cleanup_stale_update_artifacts() {
         if updates_dir.is_dir() {
             let _ = fs::remove_dir_all(updates_dir);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_test_dir(name: &str) -> PathBuf {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!(
+            "rustbind_updater_{name}_{}_{}",
+            std::process::id(),
+            unique
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn test_archive_entry_validation_rejects_unsafe_paths() {
+        assert!(is_safe_archive_entry("rustbind.exe"));
+        assert!(is_safe_archive_entry("sub/rustbind.exe"));
+        assert!(!is_safe_archive_entry("../evil.exe"));
+        assert!(!is_safe_archive_entry("sub/../../evil.exe"));
+        assert!(!is_safe_archive_entry("/absolute.exe"));
+        assert!(!is_safe_archive_entry("C:\\Windows\\evil.exe"));
+        assert!(!is_safe_archive_entry(".\\rustbind.exe"));
+        assert!(!is_safe_archive_entry(""));
+    }
+
+    #[test]
+    fn test_validate_install_dir_requires_existing_installation() {
+        let dir = temp_test_dir("install_check");
+        assert!(validate_install_dir(&dir).is_err());
+
+        fs::write(dir.join("rustbind.exe"), b"daemon").unwrap();
+        fs::write(dir.join("rustbind-ui.exe"), b"ui").unwrap();
+        assert!(validate_install_dir(&dir).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_apply_binaries_with_rollback_replaces_files_and_cleans_backups() {
+        let staged = temp_test_dir("staged");
+        let install = temp_test_dir("install");
+        for bin in REQUIRED_BINS {
+            fs::write(staged.join(bin), format!("new-{bin}")).unwrap();
+            fs::write(install.join(bin), format!("old-{bin}")).unwrap();
+        }
+
+        apply_binaries_with_rollback(&staged, &install).unwrap();
+
+        for bin in REQUIRED_BINS {
+            assert_eq!(
+                fs::read_to_string(install.join(bin)).unwrap(),
+                format!("new-{bin}")
+            );
+            assert!(!install.join(format!("{bin}.new")).exists());
+            assert!(!install.join(format!("{bin}.old")).exists());
+        }
+        let _ = fs::remove_dir_all(&staged);
+        let _ = fs::remove_dir_all(&install);
     }
 }

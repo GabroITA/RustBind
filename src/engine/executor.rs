@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -40,6 +40,7 @@ pub struct SequenceExecutor {
     sender: Option<Sender<ExecutionRequest>>,
     cancel_flag: Arc<AtomicBool>,
     is_running: Arc<AtomicBool>,
+    max_events_per_second: Arc<AtomicUsize>,
     worker_handle: Option<JoinHandle<()>>,
 }
 
@@ -60,13 +61,15 @@ impl SequenceExecutor {
 
         let thread_cancel_flag = cancel_flag.clone();
         let thread_is_running = is_running.clone();
+        let max_events_per_second = Arc::new(AtomicUsize::new(max_events_per_second.max(1)));
+        let thread_max_events = max_events_per_second.clone();
 
         let worker_handle = thread::spawn(move || {
             worker_loop(
                 receiver,
                 input_sender,
                 clock,
-                max_events_per_second,
+                thread_max_events,
                 thread_cancel_flag,
                 thread_is_running,
             );
@@ -76,8 +79,18 @@ impl SequenceExecutor {
             sender: Some(sender),
             cancel_flag,
             is_running,
+            max_events_per_second,
             worker_handle: Some(worker_handle),
         }
+    }
+
+    /// Aggiorna il limite di eventi al secondo applicato dal worker thread.
+    ///
+    /// Il nuovo valore diventa effettivo a partire dalla prossima sequenza eseguita
+    /// (le sequenze in corso vengono già annullate dal reload configurazione).
+    pub fn update_rate_limit(&self, max_events_per_second: usize) {
+        self.max_events_per_second
+            .store(max_events_per_second.max(1), Ordering::SeqCst);
     }
 
     /// Tenta di avviare una sequenza di input.
@@ -144,16 +157,23 @@ fn worker_loop<I, C>(
     receiver: Receiver<ExecutionRequest>,
     input_sender: I,
     clock: Arc<C>,
-    max_events_per_second: usize,
+    max_events_per_second: Arc<AtomicUsize>,
     cancel_flag: Arc<AtomicBool>,
     is_running: Arc<AtomicBool>,
 ) where
     I: InputSender,
     C: Clock,
 {
-    let mut rate_limiter = RateLimiter::new(clock.clone(), max_events_per_second);
+    let mut rate_limiter =
+        RateLimiter::new(clock.clone(), max_events_per_second.load(Ordering::SeqCst));
 
     while let Ok(request) = receiver.recv() {
+        // Applica l'eventuale nuovo limite configurato tramite reload
+        let current_limit = max_events_per_second.load(Ordering::SeqCst).max(1);
+        if current_limit != rate_limiter.max_events_per_second() {
+            rate_limiter.set_max_events_per_second(current_limit);
+        }
+
         // Guard RAII per azzerare is_running a fine sequenza
         let _guard = RunningGuard(is_running.clone());
 
@@ -260,16 +280,36 @@ where
                 clock.sleep_interruptible(Duration::from_millis(*milliseconds), cancel_flag)?;
             }
             InputAction::SendText { text } => {
-                // Chunking a blocchi di max 50 caratteri (100 eventi di input) per
-                // rate limiting e annullamento granulare
-                let max_chunk_chars = 50;
-                let chars: Vec<char> = text.chars().collect();
-                for chunk in chars.chunks(max_chunk_chars) {
+                // Chunking dimensionato sul budget di eventi del rate limiter (ogni unità UTF-16
+                // genera 2 eventi) e al massimo 50 caratteri per annullamento granulare.
+                // I confini sono sempre su carattere intero, mai in mezzo a una coppia surrogata.
+                let max_units = (rate_limiter.max_events_per_second() / 2).max(1);
+                let max_chunk_chars = 50usize;
+                let mut chunks: Vec<String> = Vec::new();
+                let mut current = String::new();
+                let mut current_units = 0usize;
+                let mut current_chars = 0usize;
+                for ch in text.chars() {
+                    let units = ch.len_utf16();
+                    if !current.is_empty()
+                        && (current_units + units > max_units || current_chars >= max_chunk_chars)
+                    {
+                        chunks.push(std::mem::take(&mut current));
+                        current_units = 0;
+                        current_chars = 0;
+                    }
+                    current.push(ch);
+                    current_units += units;
+                    current_chars += 1;
+                }
+                if !current.is_empty() {
+                    chunks.push(current);
+                }
+                for chunk_text in chunks {
                     if cancel_flag.load(Ordering::Relaxed) {
                         let _ = input_sender.release_pressed_keys();
                         return Err(PlatformError::ExecutionCancelled);
                     }
-                    let chunk_text: String = chunk.iter().collect();
                     let chunk_action = InputAction::SendText { text: chunk_text };
                     let evs = count_action_events(&chunk_action);
                     rate_limiter.throttle(evs, cancel_flag)?;

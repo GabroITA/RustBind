@@ -233,6 +233,10 @@ where
                 // FAIL-CLOSED: nessuna regola viene registrata né eseguita
             }
             Ok(config) => {
+                // Propaga subito il nuovo limite di eventi al worker di esecuzione
+                self.executor
+                    .update_rate_limit(config.settings.max_events_per_second as usize);
+
                 // 1. Registra PRIMA il Kill-Switch di emergenza
                 let kill_switch = &config.settings.kill_switch;
                 if let Err(err) = self

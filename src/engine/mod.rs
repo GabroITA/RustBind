@@ -1106,4 +1106,99 @@ mod tests {
         });
         assert_eq!(runner.active_rules_count(), 0);
     }
+
+    #[test]
+    fn test_rate_limiter_never_hangs_when_batch_exceeds_limit() {
+        let clock = Arc::new(MockClock::new());
+        let mut limiter = RateLimiter::new(clock.clone(), 1);
+        let cancel = AtomicBool::new(false);
+
+        // Con la finestra vuota il primo lotto viene contabilizzato subito (1 evento).
+        let start = clock.now();
+        limiter.throttle(2, &cancel).unwrap();
+        assert_eq!(clock.now().duration_since(start), Duration::ZERO);
+
+        // Il secondo lotto deve attendere la scadenza della finestra di 1 secondo.
+        let start2 = clock.now();
+        limiter.throttle(2, &cancel).unwrap();
+        assert!(clock.now().duration_since(start2) >= Duration::from_secs(1));
+
+        limiter.set_max_events_per_second(10);
+        assert_eq!(limiter.max_events_per_second(), 10);
+        let start3 = clock.now();
+        limiter.throttle(10, &cancel).unwrap();
+        assert!(clock.now().duration_since(start3) >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn test_send_text_with_emoji_at_default_limit_completes_without_hang() {
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut config = make_test_config();
+        config.rules.truncate(1);
+        config.rules[0].actions = vec![InputAction::SendText {
+            text: "😀".repeat(60),
+        }];
+        config.settings.max_events_per_second = 100;
+
+        let mut runner = EngineRunner::new(platform.clone(), platform.clone(), clock, &Ok(config));
+        runner.handle_hotkey(HotkeyId(3));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while runner.is_running() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            !runner.is_running(),
+            "SendText con emoji non deve bloccarsi nel rate limiter"
+        );
+        let received: String = platform
+            .get_dispatched_actions()
+            .into_iter()
+            .filter_map(|action| match action {
+                InputAction::SendText { text } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(received, "😀".repeat(60));
+    }
+
+    #[test]
+    fn test_reload_propagates_max_events_per_second_to_executor() {
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let mut config = make_test_config();
+        config.rules.truncate(1);
+
+        let mut runner = EngineRunner::new(
+            platform.clone(),
+            platform.clone(),
+            clock.clone(),
+            &Ok(config.clone()),
+        );
+
+        let start = clock.now();
+        runner.handle_hotkey(HotkeyId(3));
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while runner.is_running() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!runner.is_running());
+        assert_eq!(platform.get_dispatched_actions().len(), 1);
+
+        // Il reload abbassa il limite a 2 eventi/s: la seconda KeyClick (2 eventi)
+        // deve attendere la scadenza della finestra del primo click.
+        config.settings.max_events_per_second = 2;
+        runner.apply_config(&Ok(config));
+
+        runner.handle_hotkey(HotkeyId(3));
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while runner.is_running() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!runner.is_running());
+        assert!(
+            clock.now().duration_since(start) >= Duration::from_secs(1),
+            "il nuovo limite di 2 eventi/s deve essere applicato dopo il reload"
+        );
+    }
 }

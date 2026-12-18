@@ -287,9 +287,21 @@ pub fn parse_sha256_manifest_for_file(manifest: &str, filename: &str) -> Option<
     None
 }
 
+/// Estrae una voce SHA-256 obbligatoria dal manifest, fallendo se assente.
+///
+/// La verifica di integrità è fail-closed: un manifest o una voce mancante
+/// non deve mai far saltare il controllo.
+pub fn required_sha256_entry(manifest: &str, filename: &str) -> Result<String, String> {
+    parse_sha256_manifest_for_file(manifest, filename)
+        .ok_or_else(|| format!("Voce SHA-256 obbligatoria mancante nel manifest per '{filename}'"))
+}
+
 // ---------------------------------------------------------------------------
 // Parser JSON minimale pure-Rust per `/repos/<owner>/<repo>/releases/latest`
 // ---------------------------------------------------------------------------
+
+/// Profondità massima di annidamento accettata dal parser JSON (protegge dallo stack overflow).
+const MAX_JSON_NESTING_DEPTH: usize = 64;
 
 struct JsonCursor<'a> {
     bytes: &'a [u8],
@@ -391,7 +403,10 @@ impl<'a> JsonCursor<'a> {
         }
     }
 
-    fn skip_value(&mut self) -> Result<(), String> {
+    fn skip_value(&mut self, depth: usize) -> Result<(), String> {
+        if depth > MAX_JSON_NESTING_DEPTH {
+            return Err("JSON oltre la profondità massima consentita".to_string());
+        }
         let Some(first) = self.peek() else {
             return Err("Fine inattesa del JSON".to_string());
         };
@@ -409,7 +424,7 @@ impl<'a> JsonCursor<'a> {
                 loop {
                     let _ = self.parse_string()?;
                     self.expect(b':')?;
-                    self.skip_value()?;
+                    self.skip_value(depth + 1)?;
                     match self.peek() {
                         Some(b',') => self.pos += 1,
                         Some(b'}') => {
@@ -427,7 +442,7 @@ impl<'a> JsonCursor<'a> {
                     return Ok(());
                 }
                 loop {
-                    self.skip_value()?;
+                    self.skip_value(depth + 1)?;
                     match self.peek() {
                         Some(b',') => self.pos += 1,
                         Some(b']') => {
@@ -495,7 +510,7 @@ impl<'a> JsonCursor<'a> {
                     match key.as_str() {
                         "name" => name = Some(self.parse_string()?),
                         "browser_download_url" => url = Some(self.parse_string()?),
-                        _ => self.skip_value()?,
+                        _ => self.skip_value(1)?,
                     }
                     match self.peek() {
                         Some(b',') => self.pos += 1,
@@ -558,7 +573,7 @@ pub fn parse_github_latest_release_json(json_str: &str) -> Result<ReleaseInfo, S
                 "draft" => draft = cursor.parse_bool()?,
                 "prerelease" => prerelease = cursor.parse_bool()?,
                 "assets" => assets = cursor.parse_assets_array()?,
-                _ => cursor.skip_value()?,
+                _ => cursor.skip_value(1)?,
             }
             match cursor.peek() {
                 Some(b',') => cursor.pos += 1,
@@ -862,6 +877,25 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  rustbind-0.2.0
         assert_eq!(
             parse_sha256_manifest_for_file(manifest, "rustbind.exe").as_deref(),
             Some("1111111111111111111111111111111111111111111111111111111111111111")
+        );
+        assert_eq!(
+            required_sha256_entry(manifest, "rustbind.exe").as_deref(),
+            Ok("1111111111111111111111111111111111111111111111111111111111111111")
+        );
+        assert!(required_sha256_entry(manifest, "missing.exe").is_err());
+    }
+
+    #[test]
+    fn test_parse_github_release_json_rejects_excessive_nesting() {
+        let nested = format!(
+            "{{\"unknown\":{}1{},\"tag_name\":\"v1.2.0\"}}",
+            "[".repeat(200),
+            "]".repeat(200)
+        );
+        let err = parse_github_latest_release_json(&nested).unwrap_err();
+        assert!(
+            err.contains("profondità"),
+            "atteso errore di profondità, ricevuto: {err}"
         );
     }
 

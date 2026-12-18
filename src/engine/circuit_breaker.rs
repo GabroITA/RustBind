@@ -39,11 +39,22 @@ pub struct RateLimiter<C: Clock> {
 impl<C: Clock> RateLimiter<C> {
     /// Inizializza il rate limiter con l'orologio specificato e la soglia massima di eventi/sec.
     pub fn new(clock: Arc<C>, max_events_per_second: usize) -> Self {
+        let max_events_per_second = max_events_per_second.max(1);
         Self {
             clock,
             max_events_per_second,
             history: VecDeque::with_capacity(max_events_per_second * 2),
         }
+    }
+
+    /// Restituisce la soglia massima corrente di eventi al secondo.
+    pub fn max_events_per_second(&self) -> usize {
+        self.max_events_per_second
+    }
+
+    /// Aggiorna la soglia massima di eventi al secondo (es. dopo un reload configurazione).
+    pub fn set_max_events_per_second(&mut self, max_events_per_second: usize) {
+        self.max_events_per_second = max_events_per_second.max(1);
     }
 
     /// Rimuove dalla cronologia gli eventi più vecchi di 1 secondo rispetto a `now`.
@@ -83,6 +94,10 @@ impl<C: Clock> RateLimiter<C> {
             return Ok(());
         }
 
+        // Un singolo lotto atomico può superare il limite (es. KeyClick = 2 eventi con limite 1):
+        // viene contabilizzato al massimo per il limite corrente, così l'attesa è sempre
+        // soddisfacibile e non può mai trasformarsi in un ciclo infinito.
+        let paced_events = event_count.min(self.max_events_per_second).max(1);
         let window_duration = Duration::from_secs(1);
 
         loop {
@@ -94,9 +109,8 @@ impl<C: Clock> RateLimiter<C> {
             self.purge_expired(now);
 
             // Se c'è spazio sufficiente nella finestra mobile da 1 secondo, registra ed esci
-            if self.history.len() + event_count <= self.max_events_per_second {
-                let now = self.clock.now();
-                for _ in 0..event_count {
+            if self.history.len() + paced_events <= self.max_events_per_second {
+                for _ in 0..paced_events {
                     self.history.push_back(now);
                 }
                 return Ok(());
@@ -104,7 +118,7 @@ impl<C: Clock> RateLimiter<C> {
 
             // Calcola quanti eventi devono uscire dalla finestra
             let excess =
-                (self.history.len() + event_count).saturating_sub(self.max_events_per_second);
+                (self.history.len() + paced_events).saturating_sub(self.max_events_per_second);
 
             // Calcola l'istante di scadenza del timestamp bersaglio
             let wait_duration =
