@@ -28,8 +28,8 @@ use rustbind::engine::state::{
     read_runtime_diagnostics,
 };
 use rustbind::ipc_protocol::{
-    IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE, IPC_SUSPEND_REJECTED_ERROR_STATE,
-    IpcCommand, IpcResponse,
+    IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE, IPC_STATE_ACTIVE,
+    IPC_SUSPEND_REJECTED_ERROR_STATE, IpcCommand, IpcResponse,
 };
 use rustbind::logging::{default_log_directory, read_recent_log_warnings};
 use rustbind::platform::windows::ipc_client::{IpcClientError, send_command};
@@ -172,6 +172,14 @@ enum IpcTaskMsg {
     Suspend(Result<IpcResponse, IpcClientError>),
     Resume(Result<IpcResponse, IpcClientError>),
     Reload(Result<IpcResponse, IpcClientError>),
+    CaptureSuspend {
+        paused_by_capture: bool,
+        status: Result<IpcResponse, IpcClientError>,
+        error: Option<String>,
+    },
+    CaptureResume {
+        status: Result<IpcResponse, IpcClientError>,
+    },
 }
 
 enum UpdateTaskMsg {
@@ -216,6 +224,41 @@ enum CaptureModalState {
     Actions(Box<ActionCaptureState>),
 }
 
+/// Stato della sospensione automatica del daemon mentre è aperta una finestra di registrazione input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CaptureDaemonGuard {
+    #[default]
+    Idle,
+    SuspendRequested,
+    PausedByCapture,
+    NotPaused,
+    ResumeRequested,
+}
+
+/// Azione IPC da eseguire nella sincronizzazione dello stato di sospensione per registrazione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CaptureGuardStep {
+    None,
+    RequestSuspend,
+    RequestResume,
+}
+
+impl CaptureDaemonGuard {
+    /// Calcola il prossimo stato e l'eventuale richiesta IPC in base allo stato del modale e dell'IPC.
+    fn next_step(self, capture_open: bool, ipc_busy: bool) -> (Self, CaptureGuardStep) {
+        match (self, capture_open) {
+            (Self::Idle, true) if !ipc_busy => {
+                (Self::SuspendRequested, CaptureGuardStep::RequestSuspend)
+            }
+            (Self::NotPaused, false) => (Self::Idle, CaptureGuardStep::None),
+            (Self::PausedByCapture, false) if !ipc_busy => {
+                (Self::ResumeRequested, CaptureGuardStep::RequestResume)
+            }
+            _ => (self, CaptureGuardStep::None),
+        }
+    }
+}
+
 struct RustBindUiApp {
     active_tab: UiTab,
     rules_subtab: RulesSubTab,
@@ -247,6 +290,7 @@ struct RustBindUiApp {
     layout_dirty_since: Option<Instant>,
     pending_delete: Option<PendingDeleteTarget>,
     capture_modal: Option<CaptureModalState>,
+    capture_daemon_guard: CaptureDaemonGuard,
     allow_close_with_dirty: bool,
     autostart_enabled: bool,
     toast: Option<ToastNotice>,
@@ -338,6 +382,7 @@ impl RustBindUiApp {
             layout_dirty_since: None,
             pending_delete: None,
             capture_modal: None,
+            capture_daemon_guard: CaptureDaemonGuard::Idle,
             allow_close_with_dirty: false,
             autostart_enabled: false,
             toast: None,
@@ -449,6 +494,96 @@ impl RustBindUiApp {
         self.spawn_command_and_refresh(ctx, IpcCommand::ReloadConfig, IpcTaskMsg::Reload);
     }
 
+    fn apply_status_result(&mut self, res: Result<IpcResponse, IpcClientError>) {
+        self.status_view = DaemonStatusView::from_ipc_result(res);
+        self.daemon_diagnostics = if matches!(self.status_view, DaemonStatusView::Connected { .. })
+        {
+            read_runtime_diagnostics(&default_runtime_diagnostics_path())
+        } else {
+            None
+        };
+    }
+
+    /// Sospende il daemon per la registrazione solo se era `Active`; memorizza se va ripreso
+    /// alla chiusura del modale (uno stato `Paused` o `Error` preesistente non viene toccato).
+    fn spawn_capture_suspend(&mut self, ctx: &egui::Context) {
+        self.ipc_in_flight = true;
+        let tx = self.tx.clone();
+        let repaint_ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut paused_by_capture = false;
+            let mut error: Option<String> = None;
+            match send_command(IpcCommand::GetStatus) {
+                Ok(IpcResponse::Status {
+                    state: IPC_STATE_ACTIVE,
+                    ..
+                }) => match send_command(IpcCommand::Suspend) {
+                    Ok(IpcResponse::Suspend { outcome }) => {
+                        if outcome != IPC_SUSPEND_REJECTED_ERROR_STATE {
+                            paused_by_capture = true;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(err) => error = Some(err.to_string()),
+                },
+                Ok(_) => {}
+                Err(IpcClientError::DaemonNotRunning | IpcClientError::PipeBusyTimeout) => {}
+                Err(err) => error = Some(err.to_string()),
+            }
+            if paused_by_capture {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let status = send_command(IpcCommand::GetStatus);
+            let _ = tx.send(IpcTaskMsg::CaptureSuspend {
+                paused_by_capture,
+                status,
+                error,
+            });
+            repaint_ctx.request_repaint();
+        });
+    }
+
+    /// Riprende il daemon sospeso automaticamente per la registrazione.
+    fn spawn_capture_resume(&mut self, ctx: &egui::Context) {
+        self.ipc_in_flight = true;
+        let tx = self.tx.clone();
+        let repaint_ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = send_command(IpcCommand::Resume);
+            std::thread::sleep(Duration::from_millis(50));
+            let status = send_command(IpcCommand::GetStatus);
+            let _ = tx.send(IpcTaskMsg::CaptureResume { status });
+            repaint_ctx.request_repaint();
+        });
+    }
+
+    /// Allinea la sospensione del daemon allo stato del modale di registrazione input.
+    fn sync_capture_daemon_guard(&mut self, ctx: &egui::Context) {
+        let capture_open = self.capture_modal.is_some();
+        let (next_state, step) = self
+            .capture_daemon_guard
+            .next_step(capture_open, self.ipc_in_flight);
+        self.capture_daemon_guard = next_state;
+        match step {
+            CaptureGuardStep::None => {}
+            CaptureGuardStep::RequestSuspend => self.spawn_capture_suspend(ctx),
+            CaptureGuardStep::RequestResume => self.spawn_capture_resume(ctx),
+        }
+    }
+
+    /// Alla chiusura dell'app riattiva in modo sincrono il daemon se era stato sospeso per la registrazione.
+    fn resume_daemon_on_exit_if_capture_paused(&mut self) {
+        if matches!(
+            self.capture_daemon_guard,
+            CaptureDaemonGuard::PausedByCapture
+                | CaptureDaemonGuard::SuspendRequested
+                | CaptureDaemonGuard::ResumeRequested
+        ) {
+            let _ = send_command(IpcCommand::Resume);
+            self.capture_daemon_guard = CaptureDaemonGuard::Idle;
+        }
+    }
+
     fn lang(&self) -> Language {
         self.theme_config.language
     }
@@ -550,15 +685,7 @@ impl RustBindUiApp {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 IpcTaskMsg::Status(res) => {
-                    self.status_view = DaemonStatusView::from_ipc_result(res);
-                    self.daemon_diagnostics = if matches!(
-                        self.status_view,
-                        crate::state::DaemonStatusView::Connected { .. }
-                    ) {
-                        read_runtime_diagnostics(&default_runtime_diagnostics_path())
-                    } else {
-                        None
-                    };
+                    self.apply_status_result(res);
                     self.ipc_in_flight = false;
                     self.last_poll = Instant::now();
                 }
@@ -604,6 +731,31 @@ impl RustBindUiApp {
                         Err(err) => (true, err.to_string()),
                     };
                     self.show_toast(is_err, text);
+                }
+                IpcTaskMsg::CaptureSuspend {
+                    paused_by_capture,
+                    status,
+                    error,
+                } => {
+                    self.apply_status_result(status);
+                    self.ipc_in_flight = false;
+                    self.last_poll = Instant::now();
+                    self.capture_daemon_guard = if paused_by_capture {
+                        CaptureDaemonGuard::PausedByCapture
+                    } else if error.is_some() {
+                        CaptureDaemonGuard::Idle
+                    } else {
+                        CaptureDaemonGuard::NotPaused
+                    };
+                    if let Some(err) = error {
+                        self.show_toast(true, err);
+                    }
+                }
+                IpcTaskMsg::CaptureResume { status } => {
+                    self.apply_status_result(status);
+                    self.ipc_in_flight = false;
+                    self.last_poll = Instant::now();
+                    self.capture_daemon_guard = CaptureDaemonGuard::Idle;
                 }
             }
         }
@@ -5856,6 +6008,9 @@ impl RustBindUiApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.capture_modal = None;
                 self.pending_delete = Some(PendingDeleteTarget::ExitUnsaved);
+            } else {
+                self.capture_modal = None;
+                self.resume_daemon_on_exit_if_capture_paused();
             }
         }
     }
@@ -6402,6 +6557,7 @@ impl eframe::App for RustBindUiApp {
         self.handle_config_file_drag_and_drop(&ctx);
         self.render_delete_confirmation_modal(&ctx);
         self.render_capture_modal(&ctx);
+        self.sync_capture_daemon_guard(&ctx);
         self.render_floating_update_notice(&ctx, update_notice_id);
         self.render_floating_toast(&ctx, toast_id);
     }
@@ -6619,5 +6775,55 @@ mod tests {
         )));
         assert!(RustBindUiApp::is_toml_config_path(Path::new("TEST.TOML")));
         assert!(!RustBindUiApp::is_toml_config_path(Path::new("notes.txt")));
+    }
+
+    #[test]
+    fn test_capture_daemon_guard_state_transitions() {
+        assert_eq!(
+            CaptureDaemonGuard::Idle.next_step(true, false),
+            (
+                CaptureDaemonGuard::SuspendRequested,
+                CaptureGuardStep::RequestSuspend
+            )
+        );
+        assert_eq!(
+            CaptureDaemonGuard::Idle.next_step(true, true),
+            (CaptureDaemonGuard::Idle, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::Idle.next_step(false, false),
+            (CaptureDaemonGuard::Idle, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::SuspendRequested.next_step(false, false),
+            (CaptureDaemonGuard::SuspendRequested, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::PausedByCapture.next_step(true, false),
+            (CaptureDaemonGuard::PausedByCapture, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::PausedByCapture.next_step(false, true),
+            (CaptureDaemonGuard::PausedByCapture, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::PausedByCapture.next_step(false, false),
+            (
+                CaptureDaemonGuard::ResumeRequested,
+                CaptureGuardStep::RequestResume
+            )
+        );
+        assert_eq!(
+            CaptureDaemonGuard::NotPaused.next_step(true, false),
+            (CaptureDaemonGuard::NotPaused, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::NotPaused.next_step(false, false),
+            (CaptureDaemonGuard::Idle, CaptureGuardStep::None)
+        );
+        assert_eq!(
+            CaptureDaemonGuard::ResumeRequested.next_step(true, false),
+            (CaptureDaemonGuard::ResumeRequested, CaptureGuardStep::None)
+        );
     }
 }
