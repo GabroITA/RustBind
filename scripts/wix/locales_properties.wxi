@@ -1,5 +1,5 @@
 <Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
-<!-- Generato da scripts/wix/gen_locales.mjs. Stringhe UI predefinite in inglese; language_events.wxi applica la lingua scelta. -->
+<!-- Generato da xtask/src/locales.rs (cargo xtask locales). Stringhe UI predefinite in inglese; language_events.wxi applica la lingua scelta. -->
     <Property Id="STRSETUPTITLE" Value="RustBind Setup" />
     <Property Id="STRNEXT" Value="Next &gt;" />
     <Property Id="STRBACK" Value="&lt; Back" />

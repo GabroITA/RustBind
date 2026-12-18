@@ -1,3 +1,4 @@
+mod locales;
 mod sha256;
 mod win32;
 
@@ -12,6 +13,7 @@ const REQUIRED_BINS: [&str; 3] = ["rustbind.exe", "rustbind-ui.exe", "rustbindct
 enum TaskCommand {
     Help,
     Package(PackageArgs),
+    Locales,
     Install(InstallArgs),
     Uninstall(UninstallArgs),
 }
@@ -47,6 +49,8 @@ Comandi:
     --skip-build        Usa i binari gia' presenti in target/release
     --build-msi         Genera anche l'installer MSI multilingua (EN/IT/FR/DE/ES) tramite WiX Toolset v4+ (`wix`)
     --out-dir <DIR>     Directory di output (default: dist)
+
+  locales     Rigenera le stringhe UI WiX (scripts/wix/*.wxi) dal generatore Rust in xtask/src/locales.rs
 
   install     Installa i 3 eseguibili per l'utente corrente (%LOCALAPPDATA%\\Programs\\RustBind) + Menu Start
     --source-dir <DIR>  Cartella sorgente dei binari (default: dist\\rustbind-<ver>-windows-x64 o target\\release)
@@ -100,6 +104,7 @@ where
             }
             Ok(TaskCommand::Package(opts))
         }
+        "locales" => Ok(TaskCommand::Locales),
         "install" => {
             let mut opts = InstallArgs {
                 source_dir: None,
@@ -348,6 +353,7 @@ Percorso predefinito configurazione e log:
     }
 
     if args.build_msi {
+        locales::write_locale_files(repo)?;
         let wxs_path = repo.join("scripts").join("wix").join("RustBind.wxs");
         if !wxs_path.is_file() {
             return Err(format!("Sorgente WiX non trovato: {}", wxs_path.display()));
@@ -514,6 +520,10 @@ fn run_uninstall(args: &UninstallArgs) -> Result<(), String> {
     Ok(())
 }
 
+fn run_locales(repo: &Path) -> Result<(), String> {
+    locales::write_locale_files(repo)
+}
+
 fn main() -> ExitCode {
     let cmd = match parse_args(env::args()) {
         Ok(c) => c,
@@ -530,6 +540,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         TaskCommand::Package(ref args) => run_package(&repo, args),
+        TaskCommand::Locales => run_locales(&repo),
         TaskCommand::Install(ref args) => run_install(&repo, args),
         TaskCommand::Uninstall(ref args) => run_uninstall(args),
     };
@@ -566,6 +577,7 @@ mod tests {
                 out_dir: PathBuf::from("custom_dist"),
             }))
         );
+        assert_eq!(parse_args(["xtask", "locales"]), Ok(TaskCommand::Locales));
         assert_eq!(
             parse_args(["xtask", "install", "--force"]),
             Ok(TaskCommand::Install(InstallArgs {

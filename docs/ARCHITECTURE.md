@@ -19,6 +19,8 @@ This document details the technical architecture, security model, module boundar
 4. **Unsafe Isolation & Testability**:
    - All `unsafe` code is strictly isolated in `src/platform/windows/`, each accompanied by a `// SAFETY:` justification.
    - The core logic communicates with the platform exclusively through safe Rust traits, enabling comprehensive automated tests with mock implementations (`MockPlatform`) without touching the OS.
+5. **Rust-Only Codebase**:
+   - All code and repository tooling is Rust: JavaScript, TypeScript, Python, and shell scripts are not allowed. WiX localization includes (`scripts/wix/locales_properties.wxi`, `scripts/wix/language_events.wxi`) are generated in Rust from `xtask/src/locales.rs` via `cargo xtask locales` (run automatically by `cargo xtask package --build-msi`).
 
 ---
 
@@ -385,7 +387,8 @@ ui/                             # Separate workspace crate for rustbind-ui.exe (
 xtask/                          # Workspace build/packaging/install CLI (`cargo xtask`)
 ├── Cargo.toml
 └── src/
-    ├── main.rs                 # `package` (portable .zip + SHA-256 + optional multilingual WiX MSI), `install`, `uninstall`
+    ├── main.rs                 # `package` (portable .zip + SHA-256 + optional multilingual WiX MSI), `locales`, `install`, `uninstall`
+    ├── locales.rs              # Rust generator for multilingual WiX string tables (`cargo xtask locales`)
     ├── sha256.rs               # Pure Rust SHA-256 generator (FIPS 180-4 test-verified)
     └── win32.rs                # Native Shell/Process helpers for Start Menu shortcut & process checks
 ```

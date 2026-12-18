@@ -1,5 +1,5 @@
 <Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
-<!-- Generato da scripts/wix/gen_locales.mjs. Imposta tutte le stringhe dell'interfaccia nella lingua scelta (UI_LANG). -->
+<!-- Generato da xtask/src/locales.rs (cargo xtask locales). Imposta tutte le stringhe dell'interfaccia nella lingua scelta (UI_LANG). -->
     <Publish Dialog="LanguageDlg" Control="Next" Property="STRSETUPTITLE" Value="RustBind Setup" Order="1" Condition="UI_LANG = &quot;en&quot;" />
     <Publish Dialog="LanguageDlg" Control="Next" Property="STRNEXT" Value="Next &gt;" Order="2" Condition="UI_LANG = &quot;en&quot;" />
     <Publish Dialog="LanguageDlg" Control="Next" Property="STRBACK" Value="&lt; Back" Order="3" Condition="UI_LANG = &quot;en&quot;" />
