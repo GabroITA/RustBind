@@ -425,11 +425,12 @@ Percorso predefinito configurazione e log:
 
     let zip_arg = zip_path.to_string_lossy().into_owned();
     let stage_arg = stage_dir.to_string_lossy().into_owned();
-    run_cmd(
-        "tar.exe",
-        &["-a", "-c", "-f", &zip_arg, "-C", &stage_arg, "."],
-        repo,
-    )?;
+    // Elenca i file esplicitamente: con "." bsdtar aggiunge il prefisso "./" alle voci,
+    // che l'updater rifiuta come percorso non sicuro.
+    let mut tar_args: Vec<&str> = vec!["-a", "-c", "-f", &zip_arg, "-C", &stage_arg];
+    tar_args.push("README.txt");
+    tar_args.extend_from_slice(&REQUIRED_BINS);
+    run_cmd("tar.exe", &tar_args, repo)?;
 
     let mut hash_targets: Vec<PathBuf> = vec![zip_path.clone()];
     for bin in REQUIRED_BINS {

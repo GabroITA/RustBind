@@ -402,7 +402,16 @@ fn is_safe_archive_entry(entry: &str) -> bool {
     if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
         return false;
     }
-    !trimmed
+    // I pacchetti creati con `tar -C <dir> .` possono avere il prefisso "./": è innocuo,
+    // ma ".." e "." in qualsiasi altra posizione restano rifiutati.
+    let mut normalized = trimmed;
+    while let Some(rest) = normalized.strip_prefix("./") {
+        normalized = rest;
+    }
+    if normalized.is_empty() || normalized == "." {
+        return true;
+    }
+    !normalized
         .split(['/', '\\'])
         .any(|part| part == ".." || part == ".")
 }
@@ -653,6 +662,10 @@ mod tests {
     fn test_archive_entry_validation_rejects_unsafe_paths() {
         assert!(is_safe_archive_entry("rustbind.exe"));
         assert!(is_safe_archive_entry("sub/rustbind.exe"));
+        assert!(is_safe_archive_entry("./rustbind.exe"));
+        assert!(is_safe_archive_entry("./"));
+        assert!(is_safe_archive_entry("."));
+        assert!(!is_safe_archive_entry("./../evil.exe"));
         assert!(!is_safe_archive_entry("../evil.exe"));
         assert!(!is_safe_archive_entry("sub/../../evil.exe"));
         assert!(!is_safe_archive_entry("/absolute.exe"));
