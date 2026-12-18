@@ -22,10 +22,10 @@ use rustbind::core::key::VirtualKey;
 use rustbind::core::modifiers::Modifiers;
 use rustbind::core::rule::{Rule, Trigger, WindowFilter, WindowFilterMode, default_rule_group};
 use rustbind::core::{
-    MAX_ACTIONS_PER_SEQUENCE, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND, MAX_EXCLUDED_PROCESSES,
-    MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS, MAX_RULE_DURATION_BUDGET_MS,
-    MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS, MAX_SEND_TEXT_LENGTH, MIN_DELAY_MS,
-    MIN_EVENTS_PER_SECOND,
+    MAX_ACTIONS_PER_SEQUENCE, MAX_AUTO_SUSPEND_IDLE_SECONDS, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND,
+    MAX_EXCLUDED_PROCESSES, MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS,
+    MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS,
+    MAX_SEND_TEXT_LENGTH, MIN_DELAY_MS, MIN_EVENTS_PER_SECOND,
 };
 use rustbind::engine::state::{
     DaemonRuntimeDiagnostics, SkippedRuleReason, default_runtime_diagnostics_path,
@@ -1379,6 +1379,7 @@ impl RustBindUiApp {
             .unwrap_or_default();
 
         let mut pending_add_action: Option<NewActionKind> = None;
+        let mut pending_dry_run_rule = false;
         let mut pending_remove_action: Option<usize> = None;
         let mut pending_duplicate_action: Option<usize> = None;
         let mut pending_action_up: Option<usize> = None;
@@ -1887,6 +1888,10 @@ impl RustBindUiApp {
                 }
 
                 ui.add_space(4.0);
+                if ui.button(s.btn_dry_run).clicked() {
+                    pending_dry_run_rule = true;
+                }
+                ui.add_space(4.0);
                 ui.checkbox(&mut rule.wait_for_modifier_release, s.checkbox_wait_release);
                 ui.checkbox(&mut rule.compatibility_mode, s.checkbox_rule_compatibility);
                 ui.add_space(4.0);
@@ -2024,12 +2029,13 @@ impl RustBindUiApp {
                 let top_row: [(&str, ActionToolbarItem); 6] = [
                     (s.btn_record_actions, ActionToolbarItem::Record),
                     ("KeyClick", ActionToolbarItem::Add(NewActionKind::KeyClick)),
+                    ("KeyChord", ActionToolbarItem::Add(NewActionKind::KeyChord)),
                     ("KeyDown", ActionToolbarItem::Add(NewActionKind::KeyDown)),
                     ("KeyUp", ActionToolbarItem::Add(NewActionKind::KeyUp)),
                     ("SendText", ActionToolbarItem::Add(NewActionKind::SendText)),
-                    ("Delay", ActionToolbarItem::Add(NewActionKind::Delay)),
                 ];
-                let bottom_row: [(&str, ActionToolbarItem); 5] = [
+                let bottom_row: [(&str, ActionToolbarItem); 6] = [
+                    ("Delay", ActionToolbarItem::Add(NewActionKind::Delay)),
                     (
                         "MouseClick",
                         ActionToolbarItem::Add(NewActionKind::MouseClick),
@@ -2093,6 +2099,7 @@ impl RustBindUiApp {
                 let action_type_label = |act: &InputAction| -> &'static str {
                     match act {
                         InputAction::KeyClick { .. } => "KeyClick",
+                        InputAction::KeyChord { .. } => "KeyChord",
                         InputAction::KeyDown { .. } => "KeyDown",
                         InputAction::KeyUp { .. } => "KeyUp",
                         InputAction::SendText { .. } => "SendText",
@@ -2145,7 +2152,8 @@ impl RustBindUiApp {
                         | InputAction::MouseDown { button }
                         | InputAction::MouseUp { button } => Some(button.as_str()),
                         InputAction::MouseScroll { direction, .. } => Some(direction.as_str()),
-                        InputAction::SendText { .. }
+                        InputAction::KeyChord { .. }
+                        | InputAction::SendText { .. }
                         | InputAction::Delay { .. }
                         | InputAction::MouseMove { .. } => None,
                     };
@@ -2215,8 +2223,16 @@ impl RustBindUiApp {
                                                     Some(max_action_select_w),
                                                 );
                                             }
-                                            InputAction::SendText { text } => {
-                                                let text_w = (ui.available_width() - 160.0)
+                                            InputAction::KeyChord { binding } => {
+                                                Self::render_modifiers_and_key(
+                                                    ui,
+                                                    &format!("act_chord_{}_{}", rule_idx, a_idx),
+                                                    &mut binding.modifiers,
+                                                    &mut binding.key,
+                                                );
+                                            }
+                                            InputAction::SendText { text, slow } => {
+                                                let text_w = (ui.available_width() - 220.0)
                                                     .clamp(110.0, 380.0);
                                                 ui.add(
                                                     egui::TextEdit::singleline(text)
@@ -2227,6 +2243,7 @@ impl RustBindUiApp {
                                                     "{} / {}",
                                                     chars, MAX_SEND_TEXT_LENGTH
                                                 ));
+                                                ui.checkbox(slow, s.checkbox_slow_typing);
                                             }
                                             InputAction::Delay { milliseconds } => {
                                                 ui.add_sized(
@@ -2347,8 +2364,11 @@ impl RustBindUiApp {
                                                             Some(max_action_select_w),
                                                         );
                                                     }
-                                                    InputAction::SendText { text } => {
-                                                        let text_w = (ui.available_width() - 160.0)
+                                                    InputAction::KeyChord { binding } => {
+                                                        ui.monospace(binding.to_string());
+                                                    }
+                                                    InputAction::SendText { text, slow } => {
+                                                        let text_w = (ui.available_width() - 220.0)
                                                             .clamp(110.0, 380.0);
                                                         ui.add(
                                                             egui::TextEdit::singleline(text)
@@ -2359,6 +2379,7 @@ impl RustBindUiApp {
                                                             "{} / {}",
                                                             chars, MAX_SEND_TEXT_LENGTH
                                                         ));
+                                                        ui.checkbox(slow, s.checkbox_slow_typing);
                                                     }
                                                     InputAction::Delay { milliseconds } => {
                                                         ui.add_sized(
@@ -2484,6 +2505,24 @@ impl RustBindUiApp {
             self.rules_subtab = RulesSubTab::Groups;
             self.focus_new_group_input = true;
         }
+        if pending_dry_run_rule && let Some(rule_idx) = self.editor.selected_rule_idx {
+            match self.editor.dry_run_rule(rule_idx) {
+                Ok((actions, events, delay_ms, budget_ok)) => {
+                    self.toast = Some(ToastNotice {
+                        message: lang.fmt_dry_run_result(actions, events, delay_ms, budget_ok),
+                        is_error: !budget_ok,
+                        expires_at: Instant::now() + TOAST_DURATION,
+                    });
+                }
+                Err(err) => {
+                    self.toast = Some(ToastNotice {
+                        message: lang.tr_config_error(&err),
+                        is_error: true,
+                        expires_at: Instant::now() + TOAST_DURATION,
+                    });
+                }
+            }
+        }
         if let Some(rule_idx) = self.editor.selected_rule_idx {
             if let Some(kind) = pending_add_action {
                 self.editor.add_action(rule_idx, kind);
@@ -2585,6 +2624,9 @@ impl RustBindUiApp {
                             *window_filter = Some(WindowFilter {
                                 mode: WindowFilterMode::Include,
                                 process_name: None,
+                                title_contains: None,
+                                class_name: None,
+                                fullscreen: None,
                             });
                         }
                     }
@@ -2604,6 +2646,9 @@ impl RustBindUiApp {
                             *window_filter = Some(WindowFilter {
                                 mode: WindowFilterMode::Exclude,
                                 process_name: None,
+                                title_contains: None,
+                                class_name: None,
+                                fullscreen: None,
                             });
                         }
                     }
@@ -2704,6 +2749,52 @@ impl RustBindUiApp {
                     }
                 },
             );
+            ui.end_row();
+
+            ui.label(s.label_title_filter);
+            let mut title_buf = wf.title_contains.clone().unwrap_or_default();
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut title_buf)
+                        .desired_width(ui.available_width().max(70.0)),
+                )
+                .changed()
+            {
+                let trimmed = title_buf.trim();
+                wf.title_contains = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(title_buf)
+                };
+            }
+            ui.end_row();
+
+            ui.label(s.label_class_filter);
+            let mut class_buf = wf.class_name.clone().unwrap_or_default();
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut class_buf)
+                        .desired_width(ui.available_width().max(70.0)),
+                )
+                .changed()
+            {
+                let trimmed = class_buf.trim();
+                wf.class_name = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(class_buf)
+                };
+            }
+            ui.end_row();
+
+            ui.label(s.label_fullscreen_filter);
+            let mut fullscreen = wf.fullscreen.unwrap_or(false);
+            if ui
+                .checkbox(&mut fullscreen, s.checkbox_fullscreen_only)
+                .changed()
+            {
+                wf.fullscreen = fullscreen.then_some(true);
+            }
             ui.end_row();
         }
     }
@@ -4467,6 +4558,40 @@ impl RustBindUiApp {
                         )
                         .clamping(egui::SliderClamping::Always),
                     );
+                    ui.end_row();
+
+                    ui.label(s.label_auto_suspend);
+                    ui.vertical(|ui| {
+                        ui.checkbox(
+                            &mut self.editor.draft.settings.auto_suspend_on_lock,
+                            s.checkbox_auto_suspend_lock,
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            let mut idle_enabled = self
+                                .editor
+                                .draft
+                                .settings
+                                .auto_suspend_idle_seconds
+                                .is_some();
+                            if ui
+                                .checkbox(&mut idle_enabled, s.checkbox_auto_suspend_idle)
+                                .changed()
+                            {
+                                self.editor.draft.settings.auto_suspend_idle_seconds =
+                                    idle_enabled.then_some(300);
+                            }
+                            if let Some(seconds) =
+                                &mut self.editor.draft.settings.auto_suspend_idle_seconds
+                            {
+                                ui.add(
+                                    egui::DragValue::new(seconds)
+                                        .range(1..=MAX_AUTO_SUSPEND_IDLE_SECONDS)
+                                        .speed(5.0),
+                                );
+                                ui.label("s");
+                            }
+                        });
+                    });
                     ui.end_row();
                 });
         });
@@ -6897,9 +7022,10 @@ fn main() {
 fn format_compact_action(action: &InputAction) -> String {
     match action {
         InputAction::KeyClick { key } => key.as_str().to_string(),
+        InputAction::KeyChord { binding } => binding.to_string(),
         InputAction::KeyDown { key } => format!("{} Down", key.as_str()),
         InputAction::KeyUp { key } => format!("{} Up", key.as_str()),
-        InputAction::SendText { text } => {
+        InputAction::SendText { text, .. } => {
             let clean: String = text
                 .chars()
                 .map(|c| match c {
@@ -6998,6 +7124,7 @@ mod tests {
             },
             InputAction::SendText {
                 text: "ciao\nmondo molto lungo oltre sedici".to_string(),
+                slow: false,
             },
             InputAction::Delay { milliseconds: 25 },
             InputAction::MouseScroll {

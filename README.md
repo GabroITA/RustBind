@@ -45,12 +45,14 @@ RustBind separates always-on background execution from configuration into two co
 
 - **Keyboard & Mouse Automation (`schema_version = 1`)**:
   - Hotkey triggers via `RegisterHotKey` with additive pass-through modifier support.
-  - Action sequences supporting `KeyClick`, `KeyDown`, `KeyUp`, Unicode `SendText` (UTF-16 surrogate aware), deterministic `Delay`, and mouse actions (`MouseClick`, `MouseDown`, `MouseUp`, `MouseScroll`, relative `MouseMove`).
+  - Action sequences supporting `KeyClick`, `KeyChord` (ordered modifier press + key + reverse release), `KeyDown`, `KeyUp`, Unicode `SendText` (UTF-16 surrogate aware, with optional slow character-by-character typing), deterministic `Delay`, and mouse actions (`MouseClick`, `MouseDown`, `MouseUp`, `MouseScroll`, relative `MouseMove`).
+  - UI dry-run button on each rule: validates the rule and reports actions, generated events, explicit delay and safety-budget result without sending any input.
   - Per-rule modifier-release option (`wait_for_modifier_release`) defaulting to macOS-style remapper behavior.
 - **Rules, Multi-Group Assignment & Process Context**:
   - Compact single-line rule cards showing `<Trigger>: <Actions>` preview, top-right `X` delete buttons (with overlap protection on long names), drag-and-drop rule reordering, and drag-and-drop rule-to-actions import with a dimmed action preview.
   - Multi-select groups per rule, bulk group membership editing (`Add` / `Remove`) with column-aligned `"Open"` rule buttons, startup active groups (automatic fallback to `"default"`), an **Active groups** submenu right in the system tray context menu for instant toggling, and duplicate-action cluster cleanup.
-  - Optional per-group and per-rule foreground process filters (`Include` / `Exclude` `.exe`, combined as `Groups (OR) && Rule (AND)` while `"default"` hides its delete button and displays a disabled `Everywhere (global)` context selector), plus live daemon registration conflict diagnostics.
+  - Optional per-group and per-rule foreground filters (process `Include` / `Exclude` `.exe`, window title contains, window class and fullscreen-only, combined as `Groups (OR) && Rule (AND)` while `"default"` hides its delete button and displays a disabled `Everywhere (global)` context selector), plus live daemon registration conflict diagnostics.
+  - Optional automatic suspend when the Windows session locks or after configurable user inactivity.
   - Global process exclusion list (up to 64 entries, comma-separated `.exe` names): in excluded foreground processes every user rule is unregistered and reported as skipped while kill-switch and resume hotkeys stay active.
   - Per-rule safety budgets (optional max duration, max generated input events, max total delay) enforced during execution, and per-rule or per-group **compatibility mode** that disables automatic pass-through modifier variants and extra synthetic modifier input.
 - **Visual Configurator (`rustbind-ui.exe`)**:
@@ -63,7 +65,7 @@ RustBind separates always-on background execution from configuration into two co
   - Optional Windows sign-in autostart toggle (`HKCU\...\Run`, no admin rights required).
 - **Safety & Privacy by Design**:
   - **Fail-closed startup & reload**: invalid configuration files or an unavailable `kill_switch` (`Ctrl+Alt+Shift+F12` by default) place the daemon in `Error` state with zero active rules without modifying the original file.
-  - **Circuit breakers**: max 256 actions/sequence, max 1024 characters for `SendText`, sliding-window rate limiter (`1..=100` events/sec), optional per-rule safety budgets, single active sequence at a time, atomic cancellation, automatic release of pressed keys.
+  - **Circuit breakers**: max 256 actions/sequence, max 1024 characters for `SendText`, sliding-window rate limiter (`1..=100` events/sec), optional per-rule safety budgets, single active sequence at a time, atomic cancellation, automatic release of pressed keys, and auto-suspend on session lock/inactivity (`GetLastInputInfo`, `WTSRegisterSessionNotification`).
   - **Static safety gate**: `cargo xtask safety-check` runs in CI and verifies that no script-language files are tracked and that forbidden Win32 APIs (hooks, process injection, remote memory, process creation) are absent from Rust code; `ShellExecuteW` is allowed only for documented folder/URL opens.
   - **Privacy-first logs & errors**: `SendText` payloads and config values are never written to logs, panic messages, or `ConfigError` output.
   - **Hardened local IPC**: Named Pipe (`\\.\pipe\RustBind-IPC-<UserSID>`) restricted via SDDL DACL to the current user (`TokenUser`) and `PIPE_REJECT_REMOTE_CLIENTS`, accepting only `GetStatus`, `Suspend`, `ReloadConfig`, and `Resume`.

@@ -302,6 +302,15 @@ impl Language {
             (Self::English, ConfigError::InvalidRuleBudget { field, max, .. }) => {
                 format!("Invalid safety budget for '{field}' (allowed 1..={max})")
             }
+            (Self::English, ConfigError::KeyChordRequiresModifier { .. }) => {
+                "KeyChord requires at least one modifier".to_string()
+            }
+            (Self::English, ConfigError::InvalidContextFilter) => {
+                "Title/class filter is empty or invalid".to_string()
+            }
+            (Self::English, ConfigError::InvalidAutoSuspendIdle { max }) => {
+                format!("Auto-suspend inactivity threshold out of range (1..={max} seconds)")
+            }
             (Self::English, other) => other.to_string(),
 
             (Self::Italian, other) => other.to_string(),
@@ -380,6 +389,17 @@ impl Language {
             (Self::French, ConfigError::InvalidRuleBudget { field, max, .. }) => {
                 format!("Budget de sécurité non valide pour '{field}' (autorisé 1..={max})")
             }
+            (Self::French, ConfigError::KeyChordRequiresModifier { .. }) => {
+                "KeyChord requiert au moins un modificateur".to_string()
+            }
+            (Self::French, ConfigError::InvalidContextFilter) => {
+                "Filtre titre/classe vide ou non valide".to_string()
+            }
+            (Self::French, ConfigError::InvalidAutoSuspendIdle { max }) => {
+                format!(
+                    "Seuil d'inactivité de suspension automatique hors plage (1..={max} secondes)"
+                )
+            }
             (Self::French, other) => other.to_string(),
 
             (Self::German, ConfigError::UnsupportedSchemaVersion { expected, found }) => {
@@ -456,6 +476,17 @@ impl Language {
             }
             (Self::German, ConfigError::InvalidRuleBudget { field, max, .. }) => {
                 format!("Ungültiges Sicherheitsbudget für '{field}' (erlaubt 1..={max})")
+            }
+            (Self::German, ConfigError::KeyChordRequiresModifier { .. }) => {
+                "KeyChord erfordert mindestens einen Modifikator".to_string()
+            }
+            (Self::German, ConfigError::InvalidContextFilter) => {
+                "Titel-/Klassenfilter ist leer oder ungültig".to_string()
+            }
+            (Self::German, ConfigError::InvalidAutoSuspendIdle { max }) => {
+                format!(
+                    "Inaktivitätsschwelle für automatisches Sperren außerhalb des Bereichs (1..={max} Sekunden)"
+                )
             }
             (Self::German, other) => other.to_string(),
 
@@ -534,6 +565,17 @@ impl Language {
             }
             (Self::Spanish, ConfigError::InvalidRuleBudget { field, max, .. }) => {
                 format!("Presupuesto de seguridad no válido para '{field}' (permitido 1..={max})")
+            }
+            (Self::Spanish, ConfigError::KeyChordRequiresModifier { .. }) => {
+                "KeyChord requiere al menos un modificador".to_string()
+            }
+            (Self::Spanish, ConfigError::InvalidContextFilter) => {
+                "El filtro de título/clase está vacío o no es válido".to_string()
+            }
+            (Self::Spanish, ConfigError::InvalidAutoSuspendIdle { max }) => {
+                format!(
+                    "Umbral de inactividad para suspensión automática fuera de rango (1..={max} segundos)"
+                )
             }
             (Self::Spanish, other) => other.to_string(),
         }
@@ -911,6 +953,47 @@ impl Language {
         }
     }
 
+    pub fn fmt_dry_run_result(
+        self,
+        actions: usize,
+        events: usize,
+        delay_ms: u64,
+        budget_ok: bool,
+    ) -> String {
+        match self {
+            Self::English if budget_ok => format!(
+                "Dry run: {actions} actions, {events} events, {delay_ms} ms explicit delay — within budgets (no input sent)"
+            ),
+            Self::English => format!(
+                "Dry run: {actions} actions, {events} events, {delay_ms} ms explicit delay — safety budget exceeded (no input sent)"
+            ),
+            Self::Italian if budget_ok => format!(
+                "Prova a secco: {actions} azioni, {events} eventi, {delay_ms} ms di ritardo esplicito — entro i budget (nessun input inviato)"
+            ),
+            Self::Italian => format!(
+                "Prova a secco: {actions} azioni, {events} eventi, {delay_ms} ms di ritardo esplicito — budget di sicurezza superato (nessun input inviato)"
+            ),
+            Self::French if budget_ok => format!(
+                "Simulation : {actions} actions, {events} événements, {delay_ms} ms de délai explicite — budgets respectés (aucune entrée envoyée)"
+            ),
+            Self::French => format!(
+                "Simulation : {actions} actions, {events} événements, {delay_ms} ms de délai explicite — budget de sécurité dépassé (aucune entrée envoyée)"
+            ),
+            Self::German if budget_ok => format!(
+                "Testlauf: {actions} Aktionen, {events} Ereignisse, {delay_ms} ms explizite Verzögerung — innerhalb der Budgets (keine Eingabe gesendet)"
+            ),
+            Self::German => format!(
+                "Testlauf: {actions} Aktionen, {events} Ereignisse, {delay_ms} ms explizite Verzögerung — Sicherheitsbudget überschritten (keine Eingabe gesendet)"
+            ),
+            Self::Spanish if budget_ok => format!(
+                "Simulación: {actions} acciones, {events} eventos, {delay_ms} ms de retardo explícito — dentro de los presupuestos (sin enviar entrada)"
+            ),
+            Self::Spanish => format!(
+                "Simulación: {actions} acciones, {events} eventos, {delay_ms} ms de retardo explícito — presupuesto de seguridad superado (sin enviar entrada)"
+            ),
+        }
+    }
+
     pub fn fmt_group_inherited_context(self, summary: &str) -> String {
         match self {
             Self::English => format!("Inherited from active groups: {summary}"),
@@ -990,12 +1073,15 @@ impl Language {
     pub fn format_action_preview(self, idx: usize, action: &InputAction) -> String {
         match action {
             InputAction::KeyClick { key } => format!("{}. KeyClick: {}", idx + 1, key.as_str()),
+            InputAction::KeyChord { binding } => {
+                format!("{}. KeyChord: {}", idx + 1, binding)
+            }
             InputAction::KeyDown { key } => format!("{}. KeyDown: {}", idx + 1, key.as_str()),
             InputAction::KeyUp { key } => format!("{}. KeyUp: {}", idx + 1, key.as_str()),
             InputAction::Delay { milliseconds } => {
                 format!("{}. Delay: {} ms", idx + 1, milliseconds)
             }
-            InputAction::SendText { text } => {
+            InputAction::SendText { text, .. } => {
                 let preview: String = text.chars().take(36).collect();
                 let suffix = if text.chars().count() > 36 { "…" } else { "" };
                 let label = match self {
@@ -1179,6 +1265,15 @@ pub struct UiStrings {
     pub budget_max_events: &'static str,
     pub budget_max_delay: &'static str,
     pub checkbox_group_compatibility: &'static str,
+    pub checkbox_slow_typing: &'static str,
+    pub btn_dry_run: &'static str,
+    pub label_title_filter: &'static str,
+    pub label_class_filter: &'static str,
+    pub label_fullscreen_filter: &'static str,
+    pub checkbox_fullscreen_only: &'static str,
+    pub label_auto_suspend: &'static str,
+    pub checkbox_auto_suspend_lock: &'static str,
+    pub checkbox_auto_suspend_idle: &'static str,
     pub label_context: &'static str,
     pub context_mode_global: &'static str,
     pub rule_context_inherit: &'static str,
@@ -1440,6 +1535,15 @@ const EN: UiStrings = UiStrings {
     budget_max_events: "Max events",
     budget_max_delay: "Max total delay (ms)",
     checkbox_group_compatibility: "Compatibility mode",
+    checkbox_slow_typing: "Slow typing",
+    btn_dry_run: "Dry run (no input)",
+    label_title_filter: "Window title contains:",
+    label_class_filter: "Window class:",
+    label_fullscreen_filter: "Fullscreen:",
+    checkbox_fullscreen_only: "Fullscreen only",
+    label_auto_suspend: "Automatic suspend",
+    checkbox_auto_suspend_lock: "Suspend when Windows session locks",
+    checkbox_auto_suspend_idle: "Suspend after inactivity (seconds)",
 
     label_context: "Context:",
     context_mode_global: "Everywhere (global)",
@@ -1695,6 +1799,15 @@ const IT: UiStrings = UiStrings {
     budget_max_events: "Eventi max",
     budget_max_delay: "Ritardo totale max (ms)",
     checkbox_group_compatibility: "Modalità compatibilità",
+    checkbox_slow_typing: "Scrittura lenta",
+    btn_dry_run: "Prova a secco (nessun input)",
+    label_title_filter: "Titolo finestra contiene:",
+    label_class_filter: "Classe finestra:",
+    label_fullscreen_filter: "Schermo intero:",
+    checkbox_fullscreen_only: "Solo schermo intero",
+    label_auto_suspend: "Sospensione automatica",
+    checkbox_auto_suspend_lock: "Sospendi quando la sessione Windows viene bloccata",
+    checkbox_auto_suspend_idle: "Sospendi dopo inattività (secondi)",
 
     label_context: "Contesto:",
     context_mode_global: "Ovunque (globale)",
@@ -1950,6 +2063,15 @@ const FR: UiStrings = UiStrings {
     budget_max_events: "Événements max",
     budget_max_delay: "Délai total max (ms)",
     checkbox_group_compatibility: "Mode compatibilité",
+    checkbox_slow_typing: "Saisie lente",
+    btn_dry_run: "Simulation (aucune entrée)",
+    label_title_filter: "Titre de fenêtre contient :",
+    label_class_filter: "Classe de fenêtre :",
+    label_fullscreen_filter: "Plein écran :",
+    checkbox_fullscreen_only: "Plein écran uniquement",
+    label_auto_suspend: "Suspension automatique",
+    checkbox_auto_suspend_lock: "Suspendre au verrouillage de la session Windows",
+    checkbox_auto_suspend_idle: "Suspendre après inactivité (secondes)",
 
     label_context: "Contexte :",
     context_mode_global: "Partout (global)",
@@ -2205,6 +2327,15 @@ const DE: UiStrings = UiStrings {
     budget_max_events: "Max. Ereignisse",
     budget_max_delay: "Max. Gesamtverzögerung (ms)",
     checkbox_group_compatibility: "Kompatibilitätsmodus",
+    checkbox_slow_typing: "Langsames Tippen",
+    btn_dry_run: "Testlauf (keine Eingabe)",
+    label_title_filter: "Fenstertitel enthält:",
+    label_class_filter: "Fensterklasse:",
+    label_fullscreen_filter: "Vollbild:",
+    checkbox_fullscreen_only: "Nur Vollbild",
+    label_auto_suspend: "Automatische Sperre",
+    checkbox_auto_suspend_lock: "Sperren bei Windows-Sitzungssperre",
+    checkbox_auto_suspend_idle: "Nach Inaktivität sperren (Sekunden)",
 
     label_context: "Kontext:",
     context_mode_global: "Überall (global)",
@@ -2460,6 +2591,15 @@ const ES: UiStrings = UiStrings {
     budget_max_events: "Eventos máx.",
     budget_max_delay: "Retardo total máx. (ms)",
     checkbox_group_compatibility: "Modo compatibilidad",
+    checkbox_slow_typing: "Escritura lenta",
+    btn_dry_run: "Simulación (sin entrada)",
+    label_title_filter: "El título contiene:",
+    label_class_filter: "Clase de ventana:",
+    label_fullscreen_filter: "Pantalla completa:",
+    checkbox_fullscreen_only: "Solo pantalla completa",
+    label_auto_suspend: "Suspensión automática",
+    checkbox_auto_suspend_lock: "Suspender al bloquear la sesión de Windows",
+    checkbox_auto_suspend_idle: "Suspender tras inactividad (segundos)",
 
     label_context: "Contexto:",
     context_mode_global: "En todas partes (global)",

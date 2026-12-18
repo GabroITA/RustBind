@@ -61,6 +61,18 @@ pub struct GeneralSettings {
     /// Gruppi per cui è attiva la modalità compatibilità (input sintetico minimale).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compatibility_groups: Vec<String>,
+
+    /// Sospende automaticamente il servizio quando la sessione Windows viene bloccata.
+    #[serde(default, skip_serializing_if = "is_false_bool")]
+    pub auto_suspend_on_lock: bool,
+
+    /// Sospende automaticamente il servizio dopo N secondi senza input utente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_suspend_idle_seconds: Option<u64>,
+}
+
+const fn is_false_bool(value: &bool) -> bool {
+    !*value
 }
 
 impl Default for GeneralSettings {
@@ -72,6 +84,8 @@ impl Default for GeneralSettings {
             active_groups: Vec::new(),
             excluded_processes: Vec::new(),
             compatibility_groups: Vec::new(),
+            auto_suspend_on_lock: false,
+            auto_suspend_idle_seconds: None,
         }
     }
 }
@@ -212,6 +226,9 @@ impl Config {
         WindowFilter {
             mode: crate::core::rule::WindowFilterMode::Include,
             process_name: Some(joined),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         }
         .matches(fg)
     }

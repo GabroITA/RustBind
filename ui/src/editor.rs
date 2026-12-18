@@ -12,11 +12,13 @@ use rustbind::core::binding::KeyBinding;
 use rustbind::core::key::VirtualKey;
 use rustbind::core::modifiers::Modifiers;
 use rustbind::core::rule::{Rule, Trigger, default_rule_group, default_rule_groups};
+use rustbind::engine::circuit_breaker::{count_sequence_events, total_sequence_delay_ms};
 
 /// Tipi di azione aggiungibili in una regola (escluso `LaunchProcess`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewActionKind {
     KeyClick,
+    KeyChord,
     KeyDown,
     KeyUp,
     SendText,
@@ -829,6 +831,39 @@ impl EditorState {
         Some(insert_idx)
     }
 
+    /// Esegue un dry-run logico della regola senza inviare input: valida la regola,
+    /// calcola azioni/eventi/ritardo deterministico e segnala se i budget sono superati.
+    /// Restituisce `(azioni, eventi, ritardo_totale_ms, budget_ok)`.
+    pub fn dry_run_rule(&self, idx: usize) -> Result<(usize, usize, u64, bool), ConfigError> {
+        let rule = self
+            .draft
+            .rules
+            .get(idx)
+            .ok_or(ConfigError::EmptyRuleName)?;
+        let mut single = self.draft.clone();
+        single.rules = vec![rule.clone()];
+        ConfigManager::validate(&single)?;
+        let events = count_sequence_events(&rule.actions);
+        let delay_ms = total_sequence_delay_ms(&rule.actions);
+        let mut budget_ok = true;
+        if let Some(max_events) = rule.max_events
+            && events > max_events as usize
+        {
+            budget_ok = false;
+        }
+        if let Some(max_delay) = rule.max_total_delay_ms
+            && delay_ms > max_delay
+        {
+            budget_ok = false;
+        }
+        if let Some(max_duration) = rule.max_duration_ms
+            && delay_ms > max_duration
+        {
+            budget_ok = false;
+        }
+        Ok((rule.actions.len(), events, delay_ms, budget_ok))
+    }
+
     /// Restituisce gli indici delle regole che soddisfano testo di ricerca, gruppo e stato attivo/disattivo.
     pub fn filtered_rule_indices_with_filters(
         &self,
@@ -1401,6 +1436,17 @@ impl EditorState {
             NewActionKind::KeyClick => InputAction::KeyClick {
                 key: VirtualKey::KeyA,
             },
+            NewActionKind::KeyChord => InputAction::KeyChord {
+                binding: KeyBinding::new(
+                    Modifiers {
+                        ctrl: true,
+                        alt: false,
+                        shift: false,
+                        win: false,
+                    },
+                    VirtualKey::KeyA,
+                ),
+            },
             NewActionKind::KeyDown => InputAction::KeyDown {
                 key: VirtualKey::KeyA,
             },
@@ -1409,6 +1455,7 @@ impl EditorState {
             },
             NewActionKind::SendText => InputAction::SendText {
                 text: String::new(),
+                slow: false,
             },
             NewActionKind::Delay => InputAction::Delay { milliseconds: 50 },
             NewActionKind::MouseClick => InputAction::MouseClick {
@@ -1655,7 +1702,7 @@ mod tests {
         assert!(!editor.can_save());
 
         // SendText > MAX_SEND_TEXT_LENGTH -> invalido e privacy-safe
-        if let Some(InputAction::SendText { text }) = editor.draft.rules[0].actions.last_mut() {
+        if let Some(InputAction::SendText { text, .. }) = editor.draft.rules[0].actions.last_mut() {
             *text = "A".repeat(MAX_SEND_TEXT_LENGTH + 1);
         }
         assert!(matches!(
@@ -1665,7 +1712,7 @@ mod tests {
         assert!(!editor.can_save());
 
         // Ripristina testo valido, imposta Delay fuori range -> invalido
-        if let Some(InputAction::SendText { text }) = editor.draft.rules[0].actions.last_mut() {
+        if let Some(InputAction::SendText { text, .. }) = editor.draft.rules[0].actions.last_mut() {
             *text = "ok".to_string();
         }
         if let Some(InputAction::Delay { milliseconds }) = editor.draft.rules[0].actions.first_mut()
@@ -2093,6 +2140,9 @@ mod tests {
         editor.draft.rules[0].window_filter = Some(rustbind::core::rule::WindowFilter {
             mode: rustbind::core::rule::WindowFilterMode::Include,
             process_name: Some("code.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         assert_eq!(editor.filtered_rule_indices("code.exe"), vec![0]);
         assert!(editor.validate_live().is_ok());
@@ -2100,6 +2150,9 @@ mod tests {
         editor.draft.rules[0].window_filter = Some(rustbind::core::rule::WindowFilter {
             mode: rustbind::core::rule::WindowFilterMode::Include,
             process_name: None,
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         assert_eq!(editor.validate_live(), Err(ConfigError::EmptyWindowFilter));
 
@@ -2107,12 +2160,18 @@ mod tests {
         editor.draft.rules[0].window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Include,
             process_name: Some("code.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         editor.draft.rules[0].enabled = true;
         editor.draft.rules[0].set_groups(vec!["default".to_string()]);
         editor.draft.rules[1].window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Include,
             process_name: Some("chrome.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         editor.draft.rules[1].trigger = editor.draft.rules[0].trigger.clone();
         editor.draft.rules[1].enabled = true;
@@ -2254,6 +2313,9 @@ key = "B"
             WindowFilter {
                 mode: WindowFilterMode::Include,
                 process_name: Some("code.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
         editor.draft.group_filters.insert(
@@ -2261,6 +2323,9 @@ key = "B"
             WindowFilter {
                 mode: WindowFilterMode::Include,
                 process_name: Some("chrome.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
 
@@ -2280,6 +2345,9 @@ key = "B"
         editor.draft.rules[idx_a].window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Include,
             process_name: Some("chrome.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         assert!(editor.rule_has_empty_context_intersection(&editor.draft.rules[idx_a]));
 
@@ -2306,5 +2374,43 @@ key = "B"
         assert_eq!(editor.draft.rules[dup].max_events, Some(20));
         assert_eq!(editor.draft.rules[dup].max_total_delay_ms, Some(250));
         assert!(editor.draft.rules[dup].compatibility_mode);
+    }
+
+    #[test]
+    fn test_editor_dry_run_and_keychord_action_creation() {
+        let mut editor = EditorState::from_path(None, None);
+        let idx = editor.add_rule();
+        assert!(editor.add_action(idx, NewActionKind::KeyChord));
+        assert!(matches!(
+            editor.draft.rules[idx].actions[0],
+            InputAction::KeyChord { .. }
+        ));
+        editor.draft.rules[idx].max_events = Some(100);
+        let (actions, events, delay_ms, budget_ok) = editor.dry_run_rule(idx).unwrap();
+        assert_eq!(actions, 1);
+        assert_eq!(events, 4);
+        assert_eq!(delay_ms, 0);
+        assert!(budget_ok);
+
+        editor.draft.rules[idx].max_events = Some(1);
+        let (_, _, _, budget_ok) = editor.dry_run_rule(idx).unwrap();
+        assert!(!budget_ok);
+
+        // Configurazione non valida: KeyChord senza modificatori
+        editor.draft.rules[idx].actions = vec![InputAction::KeyChord {
+            binding: KeyBinding::new(
+                Modifiers {
+                    ctrl: false,
+                    alt: false,
+                    shift: false,
+                    win: false,
+                },
+                VirtualKey::KeyA,
+            ),
+        }];
+        assert!(matches!(
+            editor.dry_run_rule(idx),
+            Err(ConfigError::KeyChordRequiresModifier { .. })
+        ));
     }
 }

@@ -6,6 +6,9 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::Path;
 
 use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HWND, LPARAM, WIN32_ERROR, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
     RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
@@ -15,8 +18,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_SYSTEM_FOREGROUND, EnumWindows, GetForegroundWindow, GetWindowThreadProcessId,
-    IsWindowVisible, PostMessageW, WINEVENT_OUTOFCONTEXT,
+    EVENT_SYSTEM_FOREGROUND, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WINEVENT_OUTOFCONTEXT,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
@@ -181,7 +184,56 @@ fn process_name_from_hwnd(hwnd: HWND) -> Option<String> {
     if text.is_empty() { None } else { Some(text) }
 }
 
-/// Rileva il solo nome eseguibile del processo della finestra attualmente in primo piano.
+fn window_title_from_hwnd(hwnd: HWND) -> Option<String> {
+    let mut buf = vec![0u16; 512];
+    // SAFETY: GetWindowTextW copia il titolo nel buffer fornito e ritorna la lunghezza.
+    let len = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    if len <= 0 {
+        return None;
+    }
+    let text = String::from_utf16_lossy(&buf[..len as usize])
+        .trim()
+        .to_string();
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn window_class_from_hwnd(hwnd: HWND) -> Option<String> {
+    let mut buf = vec![0u16; 256];
+    // SAFETY: GetClassNameW copia il nome classe nel buffer fornito e ritorna la lunghezza.
+    let len = unsafe { GetClassNameW(hwnd, &mut buf) };
+    if len <= 0 {
+        return None;
+    }
+    let text = String::from_utf16_lossy(&buf[..len as usize])
+        .trim()
+        .to_string();
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn window_is_fullscreen(hwnd: HWND) -> bool {
+    let mut rect = windows::Win32::Foundation::RECT::default();
+    // SAFETY: GetWindowRect riempie il rettangolo schermo della finestra.
+    if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+        return false;
+    }
+    // SAFETY: MonitorFromWindow restituisce il monitor più vicino alla finestra.
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    if monitor.is_invalid() {
+        return false;
+    }
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: GetMonitorInfoW riempie MONITORINFO per il monitor valido.
+    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        return false;
+    }
+    let m = info.rcMonitor;
+    rect.left <= m.left && rect.top <= m.top && rect.right >= m.right && rect.bottom >= m.bottom
+}
+
+/// Rileva processo, titolo, classe e stato fullscreen della finestra attualmente in primo piano.
 pub fn query_foreground_window() -> ForegroundWindow {
     // SAFETY: Lettura ufficiale dell'HWND della finestra attualmente in primo piano.
     let hwnd = unsafe { GetForegroundWindow() };
@@ -191,6 +243,9 @@ pub fn query_foreground_window() -> ForegroundWindow {
 
     ForegroundWindow {
         process_name: process_name_from_hwnd(hwnd),
+        title: window_title_from_hwnd(hwnd),
+        class_name: window_class_from_hwnd(hwnd),
+        is_fullscreen: window_is_fullscreen(hwnd),
     }
 }
 

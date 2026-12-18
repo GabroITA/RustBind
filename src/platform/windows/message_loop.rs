@@ -4,11 +4,14 @@ use std::marker::PhantomData;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{
+    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PostMessageW,
-    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, TranslateMessage, WINDOW_EX_STYLE,
-    WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_HOTKEY, WM_MOUSEMOVE, WM_QUERYENDSESSION,
-    WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG, PostMessageW,
+    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetTimer, TranslateMessage,
+    WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_HOTKEY, WM_MOUSEMOVE,
+    WM_QUERYENDSESSION, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -31,6 +34,12 @@ pub const WM_TRAY_CALLBACK: u32 = WM_APP + 1;
 /// Messaggio Win32 custom inviato per risvegliare il message loop da un altro thread.
 pub const WM_WAKEUP: u32 = WM_APP + 2;
 
+/// Identificatore del timer periodico per i controlli di auto-sospensione.
+const AUTO_SUSPEND_TIMER_ID: usize = 1;
+
+/// Valore documentato di `WTS_SESSION_LOCK` per `WM_WTSSESSION_CHANGE`.
+const WTS_SESSION_LOCK_VALUE: u32 = 0x7;
+
 /// Eventi smistati dall'unico message pump Win32 dell'applicazione.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageLoopEvent {
@@ -44,6 +53,10 @@ pub enum MessageLoopEvent {
     Wakeup,
     /// Cambio della finestra in primo piano o del suo titolo (per regole contestuali).
     ForegroundChanged,
+    /// Tick periodico (1 secondo) per la soglia di inattività dell'auto-sospensione.
+    AutoSuspendTick,
+    /// Sessione Windows bloccata (`WTS_SESSION_LOCK`).
+    SessionLocked,
     /// Ricezione di `WM_QUIT`, `WM_QUERYENDSESSION` o richiesta di chiusura del loop.
     Quit,
 }
@@ -91,6 +104,22 @@ unsafe extern "system" fn message_loop_wndproc(
                     if let Err(err) = PostMessageW(Some(hwnd), WM_WAKEUP, WPARAM(0), LPARAM(0)) {
                         tracing::warn!(error = %err, "PostMessageW(WM_WAKEUP) fallito in wndproc su WM_TRAY_CALLBACK");
                     }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == AUTO_SUSPEND_TIMER_ID => {
+            PENDING_EVENTS.with(|q| q.borrow_mut().push_back(MessageLoopEvent::AutoSuspendTick));
+            unsafe {
+                let _ = PostMessageW(Some(hwnd), WM_WAKEUP, WPARAM(0), LPARAM(0));
+            }
+            LRESULT(0)
+        }
+        WM_WTSSESSION_CHANGE => {
+            if wparam.0 as u32 == WTS_SESSION_LOCK_VALUE {
+                PENDING_EVENTS.with(|q| q.borrow_mut().push_back(MessageLoopEvent::SessionLocked));
+                unsafe {
+                    let _ = PostMessageW(Some(hwnd), WM_WAKEUP, WPARAM(0), LPARAM(0));
                 }
             }
             LRESULT(0)
@@ -218,6 +247,8 @@ impl WakeHandle {
 pub struct MessageLoop {
     hwnd: SafeHwnd,
     workers: WorkerThreads,
+    timer_installed: bool,
+    session_notifications_registered: bool,
     _not_send_sync: PhantomData<*const ()>,
 }
 
@@ -278,9 +309,27 @@ impl MessageLoop {
         }
         .map_err(|e| PlatformError::WindowCreationFailed(e.to_string()))?;
 
+        // SAFETY: Timer periodico associato alla finestra del message loop; WM_TIMER viene gestito nel wndproc.
+        let timer_installed =
+            unsafe { SetTimer(Some(hwnd), AUTO_SUSPEND_TIMER_ID, 1000, None) } != 0;
+        if !timer_installed {
+            tracing::warn!("SetTimer per auto-sospensione non riuscito");
+        }
+
+        // SAFETY: Registra la finestra per le notifiche di sessione (blocco/sblocco) della sessione corrente.
+        let session_notifications_registered =
+            unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }.is_ok();
+        if !session_notifications_registered {
+            tracing::warn!(
+                "WTSRegisterSessionNotification non riuscito: auto-sospensione su blocco non disponibile"
+            );
+        }
+
         Ok(Self {
             hwnd: SafeHwnd::new(hwnd),
             workers: WorkerThreads::new(),
+            timer_installed,
+            session_notifications_registered,
             _not_send_sync: PhantomData,
         })
     }
@@ -344,6 +393,19 @@ impl MessageLoop {
 
 impl Drop for MessageLoop {
     fn drop(&mut self) {
+        let raw_hwnd = self.hwnd.raw();
+        if self.timer_installed {
+            // SAFETY: Rimozione del timer periodico registrato sulla finestra del loop.
+            unsafe {
+                let _ = KillTimer(Some(raw_hwnd), AUTO_SUSPEND_TIMER_ID);
+            }
+        }
+        if self.session_notifications_registered {
+            // SAFETY: Deregistrazione delle notifiche di sessione per la finestra del loop.
+            unsafe {
+                let _ = WTSUnRegisterSessionNotification(raw_hwnd);
+            }
+        }
         let timeout = std::time::Duration::from_millis(1000);
         if !self.workers.join_all(timeout) {
             tracing::warn!(

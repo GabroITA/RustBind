@@ -309,38 +309,55 @@ where
                 delay_total_ms = delay_total_ms.saturating_add(*milliseconds);
                 clock.sleep_interruptible(Duration::from_millis(*milliseconds), cancel_flag)?;
             }
-            InputAction::SendText { text } => {
+            InputAction::SendText { text, slow } => {
                 // Chunking dimensionato sul budget di eventi del rate limiter (ogni unità UTF-16
                 // genera 2 eventi) e al massimo 50 caratteri per annullamento granulare.
+                // Con `slow` attivo ogni carattere è inviato singolarmente con pausa tra i caratteri.
                 // I confini sono sempre su carattere intero, mai in mezzo a una coppia surrogata.
                 let max_units = (rate_limiter.max_events_per_second() / 2).max(1);
                 let max_chunk_chars = 50usize;
                 let mut chunks: Vec<String> = Vec::new();
-                let mut current = String::new();
-                let mut current_units = 0usize;
-                let mut current_chars = 0usize;
-                for ch in text.chars() {
-                    let units = ch.len_utf16();
-                    if !current.is_empty()
-                        && (current_units + units > max_units || current_chars >= max_chunk_chars)
-                    {
-                        chunks.push(std::mem::take(&mut current));
-                        current_units = 0;
-                        current_chars = 0;
+                if *slow {
+                    chunks = text.chars().map(|ch| ch.to_string()).collect();
+                } else {
+                    let mut current = String::new();
+                    let mut current_units = 0usize;
+                    let mut current_chars = 0usize;
+                    for ch in text.chars() {
+                        let units = ch.len_utf16();
+                        if !current.is_empty()
+                            && (current_units + units > max_units
+                                || current_chars >= max_chunk_chars)
+                        {
+                            chunks.push(std::mem::take(&mut current));
+                            current_units = 0;
+                            current_chars = 0;
+                        }
+                        current.push(ch);
+                        current_units += units;
+                        current_chars += 1;
                     }
-                    current.push(ch);
-                    current_units += units;
-                    current_chars += 1;
+                    if !current.is_empty() {
+                        chunks.push(current);
+                    }
                 }
-                if !current.is_empty() {
-                    chunks.push(current);
-                }
-                for chunk_text in chunks {
+                let total_chunks = chunks.len();
+                for (chunk_idx, chunk_text) in chunks.into_iter().enumerate() {
                     if cancel_flag.load(Ordering::Relaxed) {
                         let _ = input_sender.release_pressed_keys();
                         return Err(PlatformError::ExecutionCancelled);
                     }
-                    let chunk_action = InputAction::SendText { text: chunk_text };
+                    if let Some(max_duration) = request.max_duration_ms
+                        && clock.now().saturating_duration_since(start_time)
+                            >= Duration::from_millis(max_duration)
+                    {
+                        let _ = input_sender.release_pressed_keys();
+                        return Err(PlatformError::SafetyBudgetExceeded);
+                    }
+                    let chunk_action = InputAction::SendText {
+                        text: chunk_text,
+                        slow: false,
+                    };
                     let evs = count_action_events(&chunk_action);
                     if let Some(max_events) = request.max_events
                         && events_total.saturating_add(evs) > max_events as usize
@@ -351,6 +368,12 @@ where
                     events_total = events_total.saturating_add(evs);
                     rate_limiter.throttle(evs, cancel_flag)?;
                     input_sender.send_action(&chunk_action, cancel_flag)?;
+                    if *slow && chunk_idx + 1 < total_chunks {
+                        clock.sleep_interruptible(
+                            Duration::from_millis(crate::core::SLOW_SEND_TEXT_DELAY_MS),
+                            cancel_flag,
+                        )?;
+                    }
                 }
             }
             other => {

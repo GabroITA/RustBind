@@ -382,6 +382,31 @@ impl InputSender for WindowsInputSender {
                 ];
                 self.send_inputs_batch(&inputs)?;
             }
+            InputAction::KeyChord { binding } => {
+                let mut inputs: Vec<INPUT> = Vec::with_capacity(10);
+                let mut mods: Vec<VirtualKey> = Vec::with_capacity(4);
+                if binding.modifiers.win {
+                    mods.push(VirtualKey::Windows);
+                }
+                if binding.modifiers.ctrl {
+                    mods.push(VirtualKey::Control);
+                }
+                if binding.modifiers.alt {
+                    mods.push(VirtualKey::Alt);
+                }
+                if binding.modifiers.shift {
+                    mods.push(VirtualKey::Shift);
+                }
+                for m in &mods {
+                    inputs.push(Self::make_virtual_key_input(*m, false));
+                }
+                inputs.push(Self::make_virtual_key_input(binding.key, false));
+                inputs.push(Self::make_virtual_key_input(binding.key, true));
+                for m in mods.iter().rev() {
+                    inputs.push(Self::make_virtual_key_input(*m, true));
+                }
+                self.send_inputs_batch(&inputs)?;
+            }
             InputAction::KeyDown { key } => {
                 let inputs = [Self::make_virtual_key_input(*key, false)];
                 self.send_inputs_batch(&inputs)?;
@@ -401,7 +426,7 @@ impl InputSender for WindowsInputSender {
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 pressed.remove(key);
             }
-            InputAction::SendText { text } => {
+            InputAction::SendText { text, .. } => {
                 // Conversione in UTF-16 (include nativamente coppie surrogate nell'ordine corretto)
                 let mut inputs = Vec::with_capacity(text.len() * 2);
                 for code_unit in text.encode_utf16() {
@@ -758,6 +783,7 @@ mod tests {
             .send_action(
                 &InputAction::SendText {
                     text: sample_text.to_string(),
+                    slow: false,
                 },
                 &cancel,
             )

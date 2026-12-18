@@ -8,6 +8,7 @@ pub mod input;
 pub mod ipc_client;
 pub mod ipc_server;
 pub mod message_loop;
+pub mod session;
 pub mod single_instance;
 pub mod tray;
 pub mod updater;

@@ -907,6 +907,9 @@ mod tests {
         config.rules[0].window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Include,
             process_name: Some("code.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
 
         config.rules[1].id = "chrome_back".to_string();
@@ -919,6 +922,9 @@ mod tests {
         config.rules[1].window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Include,
             process_name: Some("chrome.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
 
         // Regola 3 globale con esclusione su valorant.exe
@@ -935,6 +941,9 @@ mod tests {
             window_filter: Some(WindowFilter {
                 mode: WindowFilterMode::Exclude,
                 process_name: Some("valorant.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             }),
             trigger: Trigger::Hotkey {
                 binding: KeyBinding::from_str("Ctrl+3").unwrap(),
@@ -950,6 +959,9 @@ mod tests {
         // Notepad -> nessuna delle due regole Alt+Left è registrata (pass-through nativo Windows!), globale attiva
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("notepad.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 1);
         {
@@ -971,6 +983,9 @@ mod tests {
         // VS Code -> regola vscode_home registrata (Home) + globale
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("Code.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 2);
         let alt_left_id = {
@@ -996,6 +1011,9 @@ mod tests {
         // Chrome -> scatta chrome_back (Escape) senza conflitto di registrazione
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("chrome.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         let chrome_alt_left_id = {
             let reg = platform
@@ -1020,6 +1038,9 @@ mod tests {
         // Valorant -> tutte le regole escluse (0), ma il kill-switch resta SEMPRE registrato
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("VALORANT".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 0);
         assert!(
@@ -1121,12 +1142,18 @@ mod tests {
             crate::core::rule::WindowFilter {
                 mode: crate::core::rule::WindowFilterMode::Include,
                 process_name: Some("code.exe, idea64.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
         config.rules[0].set_groups(vec!["coding".to_string()]);
         config.rules[0].window_filter = Some(crate::core::rule::WindowFilter {
             mode: crate::core::rule::WindowFilterMode::Exclude,
             process_name: Some("idea64.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
 
         let mut runner = EngineRunner::new(platform.clone(), platform, clock, &Ok(config));
@@ -1137,12 +1164,18 @@ mod tests {
         // Passa a code.exe -> gruppo include code.exe E regola non lo esclude -> registrata
         runner.on_foreground_changed(crate::core::rule::ForegroundWindow {
             process_name: Some("code.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 1);
 
         // Passa a idea64.exe -> gruppo include idea64.exe MA regola lo esclude -> disattivata
         runner.on_foreground_changed(crate::core::rule::ForegroundWindow {
             process_name: Some("idea64.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 0);
     }
@@ -1172,6 +1205,9 @@ mod tests {
                 window_filter: Some(WindowFilter {
                     mode: WindowFilterMode::Include,
                     process_name: Some("code.exe".to_string()),
+                    title_contains: None,
+                    class_name: None,
+                    fullscreen: None,
                 }),
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Alt+Left").unwrap(),
@@ -1198,6 +1234,9 @@ mod tests {
 
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("code.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 2);
         {
@@ -1217,6 +1256,9 @@ mod tests {
 
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("notepad.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 1);
         let reg = platform
@@ -1266,6 +1308,7 @@ mod tests {
         config.rules.truncate(1);
         config.rules[0].actions = vec![InputAction::SendText {
             text: "😀".repeat(60),
+            slow: false,
         }];
         config.settings.max_events_per_second = 100;
 
@@ -1283,7 +1326,7 @@ mod tests {
             .get_dispatched_actions()
             .into_iter()
             .filter_map(|action| match action {
-                InputAction::SendText { text } => Some(text),
+                InputAction::SendText { text, .. } => Some(text),
                 _ => None,
             })
             .collect();
@@ -1352,6 +1395,9 @@ mod tests {
 
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("GAME.EXE".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 0);
         {
@@ -1372,6 +1418,9 @@ mod tests {
 
         runner.on_foreground_changed(ForegroundWindow {
             process_name: Some("notepad.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         });
         assert_eq!(runner.active_rules_count(), 2);
         assert!(runner.skipped_rules().is_empty());
@@ -1539,5 +1588,52 @@ mod tests {
         assert_eq!(platform.get_wait_for_modifiers_calls(), 1);
         assert_eq!(platform.get_suppressed_modifiers_calls(), 0);
         assert_eq!(platform.get_restored_modifiers_calls(), 0);
+    }
+
+    #[test]
+    fn test_key_chord_events_and_slow_send_text_delay() {
+        use crate::core::binding::KeyBinding;
+        use crate::core::modifiers::Modifiers;
+        use crate::engine::circuit_breaker::{RateLimiter, count_sequence_events};
+        use crate::engine::clock::MockClock;
+        use crate::engine::executor::{ExecutionRequest, execute_sequence};
+
+        let chord = InputAction::KeyChord {
+            binding: KeyBinding::from_str("Ctrl+Shift+A").unwrap(),
+        };
+        assert_eq!(count_sequence_events(std::slice::from_ref(&chord)), 6);
+
+        let platform = MockPlatform::new();
+        let clock = Arc::new(MockClock::new());
+        let start = clock.now();
+        let mut limiter = RateLimiter::new(clock.clone(), 100);
+        let cancel = AtomicBool::new(false);
+        let request = ExecutionRequest {
+            rule_id: "slow_text".to_string(),
+            actions: vec![
+                chord,
+                InputAction::SendText {
+                    text: "abc".to_string(),
+                    slow: true,
+                },
+            ],
+            trigger_modifiers: Modifiers::default(),
+            wait_for_modifier_release: false,
+            max_duration_ms: None,
+            max_events: None,
+            max_total_delay_ms: None,
+            compatibility_mode: false,
+        };
+        execute_sequence(&request, &platform, &mut limiter, clock.as_ref(), &cancel).unwrap();
+        assert!(clock.now().duration_since(start) >= Duration::from_millis(100));
+        let texts: Vec<String> = platform
+            .get_dispatched_actions()
+            .into_iter()
+            .filter_map(|action| match action {
+                InputAction::SendText { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts, vec!["a", "b", "c"]);
     }
 }

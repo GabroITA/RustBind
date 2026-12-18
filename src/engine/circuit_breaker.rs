@@ -11,9 +11,16 @@ use crate::platform::traits::PlatformError;
 pub fn count_action_events(action: &InputAction) -> usize {
     match action {
         InputAction::KeyClick { .. } => 2, // KeyDown + KeyUp
+        InputAction::KeyChord { binding } => {
+            let mods = binding.modifiers.ctrl as usize
+                + binding.modifiers.alt as usize
+                + binding.modifiers.shift as usize
+                + binding.modifiers.win as usize;
+            2 * (1 + mods)
+        }
         InputAction::KeyDown { .. } => 1,
         InputAction::KeyUp { .. } => 1,
-        InputAction::SendText { text } => text.encode_utf16().count() * 2, // UTF-16 code units (down + up)
+        InputAction::SendText { text, .. } => text.encode_utf16().count() * 2, // UTF-16 code units (down + up)
         InputAction::Delay { .. } => 0,
         InputAction::MouseClick { .. } => 2, // MouseDown + MouseUp
         InputAction::MouseDown { .. } => 1,

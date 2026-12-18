@@ -305,6 +305,7 @@ impl InputSender for MockPlatform {
                     .remove(button);
             }
             InputAction::KeyClick { .. }
+            | InputAction::KeyChord { .. }
             | InputAction::SendText { .. }
             | InputAction::MouseClick { .. }
             | InputAction::MouseScroll { .. }

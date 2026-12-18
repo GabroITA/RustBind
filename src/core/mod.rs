@@ -31,6 +31,8 @@ pub const MAX_EXCLUDED_PROCESSES: usize = 64;
 pub const MAX_RULE_DURATION_BUDGET_MS: u64 = 3_600_000;
 pub const MAX_RULE_EVENTS_BUDGET: u32 = 100_000;
 pub const MAX_RULE_TOTAL_DELAY_BUDGET_MS: u64 = 3_600_000;
+pub const MAX_AUTO_SUSPEND_IDLE_SECONDS: u64 = 86_400;
+pub const SLOW_SEND_TEXT_DELAY_MS: u64 = 50;
 
 #[cfg(test)]
 mod tests {
@@ -103,6 +105,7 @@ mod tests {
     fn test_send_text_debug_redaction() {
         let action = InputAction::SendText {
             text: "secret_password_123".to_string(),
+            slow: false,
         };
         let debug_str = format!("{:?}", action);
         assert!(

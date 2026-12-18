@@ -11,11 +11,11 @@ use crate::config::error::ConfigError;
 use crate::config::schema::Config;
 use crate::core::action::InputAction;
 use crate::core::{
-    CURRENT_SCHEMA_VERSION, MAX_ACTIONS_PER_SEQUENCE, MAX_DELAY_MS, MAX_EVENTS_PER_SECOND,
-    MAX_EXCLUDED_PROCESSES, MAX_GROUPS_PER_CONFIG, MAX_MOUSE_MOVE_DELTA, MAX_MOUSE_SCROLL_STEPS,
-    MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS,
-    MAX_RULES_PER_CONFIG, MAX_SEND_TEXT_LENGTH, MAX_WINDOW_FILTER_LEN, MIN_DELAY_MS,
-    MIN_EVENTS_PER_SECOND,
+    CURRENT_SCHEMA_VERSION, MAX_ACTIONS_PER_SEQUENCE, MAX_AUTO_SUSPEND_IDLE_SECONDS, MAX_DELAY_MS,
+    MAX_EVENTS_PER_SECOND, MAX_EXCLUDED_PROCESSES, MAX_GROUPS_PER_CONFIG, MAX_MOUSE_MOVE_DELTA,
+    MAX_MOUSE_SCROLL_STEPS, MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET,
+    MAX_RULE_TOTAL_DELAY_BUDGET_MS, MAX_RULES_PER_CONFIG, MAX_SEND_TEXT_LENGTH,
+    MAX_WINDOW_FILTER_LEN, MIN_DELAY_MS, MIN_EVENTS_PER_SECOND,
 };
 
 static TMP_FILE_COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -150,6 +150,13 @@ impl ConfigManager {
             return Err(ConfigError::TooManyGroups {
                 count: config.settings.active_groups.len(),
                 max: MAX_GROUPS_PER_CONFIG,
+            });
+        }
+        if let Some(idle_seconds) = config.settings.auto_suspend_idle_seconds
+            && (idle_seconds == 0 || idle_seconds > MAX_AUTO_SUSPEND_IDLE_SECONDS)
+        {
+            return Err(ConfigError::InvalidAutoSuspendIdle {
+                max: MAX_AUTO_SUSPEND_IDLE_SECONDS,
             });
         }
         if config.settings.excluded_processes.len() > MAX_EXCLUDED_PROCESSES {
@@ -304,7 +311,14 @@ impl ConfigManager {
 
             for action in &rule.actions {
                 match action {
-                    InputAction::SendText { text } => {
+                    InputAction::KeyChord { binding } => {
+                        if !binding.modifiers.any() {
+                            return Err(ConfigError::KeyChordRequiresModifier {
+                                rule_id: rule.id.clone(),
+                            });
+                        }
+                    }
+                    InputAction::SendText { text, .. } => {
                         let len = text.chars().count();
                         if len == 0 {
                             return Err(ConfigError::EmptyText(rule.id.clone()));
@@ -371,6 +385,16 @@ impl ConfigManager {
             }
             if proc_name.contains('\\') || proc_name.contains('/') || proc_name.contains('\0') {
                 return Err(ConfigError::InvalidProcessNameFilter);
+            }
+        }
+        for raw in [&wf.title_contains, &wf.class_name].into_iter().flatten() {
+            if raw.chars().count() > MAX_WINDOW_FILTER_LEN {
+                return Err(ConfigError::WindowFilterTooLong {
+                    max: MAX_WINDOW_FILTER_LEN,
+                });
+            }
+            if raw.contains('\0') || raw.split(',').all(|t| t.trim().is_empty()) {
+                return Err(ConfigError::InvalidContextFilter);
             }
         }
         Ok(())

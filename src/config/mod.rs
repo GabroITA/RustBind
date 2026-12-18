@@ -16,9 +16,9 @@ mod tests {
     use crate::core::key::VirtualKey;
     use crate::core::rule::{Rule, Trigger};
     use crate::core::{
-        MAX_ACTIONS_PER_SEQUENCE, MAX_EXCLUDED_PROCESSES, MAX_GROUPS_PER_CONFIG,
-        MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET, MAX_RULE_TOTAL_DELAY_BUDGET_MS,
-        MAX_WINDOW_FILTER_LEN,
+        MAX_ACTIONS_PER_SEQUENCE, MAX_AUTO_SUSPEND_IDLE_SECONDS, MAX_EXCLUDED_PROCESSES,
+        MAX_GROUPS_PER_CONFIG, MAX_RULE_DURATION_BUDGET_MS, MAX_RULE_EVENTS_BUDGET,
+        MAX_RULE_TOTAL_DELAY_BUDGET_MS, MAX_WINDOW_FILTER_LEN,
     };
 
     #[test]
@@ -339,7 +339,10 @@ binding = "Ctrl+1"
                 trigger: Trigger::Hotkey {
                     binding: KeyBinding::from_str("Ctrl+1").unwrap(),
                 },
-                actions: vec![InputAction::SendText { text: long_text }],
+                actions: vec![InputAction::SendText {
+                    text: long_text,
+                    slow: false,
+                }],
             }],
         };
 
@@ -419,6 +422,8 @@ binding = "Ctrl+1"
                 active_groups: Vec::new(),
                 excluded_processes: Vec::new(),
                 compatibility_groups: Vec::new(),
+                auto_suspend_on_lock: false,
+                auto_suspend_idle_seconds: None,
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -435,6 +440,8 @@ binding = "Ctrl+1"
                 active_groups: Vec::new(),
                 excluded_processes: Vec::new(),
                 compatibility_groups: Vec::new(),
+                auto_suspend_on_lock: false,
+                auto_suspend_idle_seconds: None,
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -546,6 +553,8 @@ binding = "Ctrl+1"
                 active_groups: Vec::new(),
                 excluded_processes: Vec::new(),
                 compatibility_groups: Vec::new(),
+                auto_suspend_on_lock: false,
+                auto_suspend_idle_seconds: None,
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -635,6 +644,7 @@ binding = "Ctrl+1"
                 },
                 actions: vec![InputAction::SendText {
                     text: secret_payload,
+                    slow: false,
                 }],
             }],
         };
@@ -703,6 +713,8 @@ binding = "Ctrl+1"
                 active_groups: Vec::new(),
                 excluded_processes: Vec::new(),
                 compatibility_groups: Vec::new(),
+                auto_suspend_on_lock: false,
+                auto_suspend_idle_seconds: None,
             },
             groups: Vec::new(),
             group_filters: Default::default(),
@@ -955,6 +967,9 @@ milliseconds = 50
         ks_conflict.rules[0].window_filter = Some(crate::core::rule::WindowFilter {
             mode: crate::core::rule::WindowFilterMode::Include,
             process_name: None,
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         assert_eq!(
             ConfigManager::validate(&ks_conflict),
@@ -964,6 +979,9 @@ milliseconds = 50
         ks_conflict.rules[0].window_filter = Some(crate::core::rule::WindowFilter {
             mode: crate::core::rule::WindowFilterMode::Exclude,
             process_name: Some(r"C:\SecretPath\app.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         let proc_err = ConfigManager::validate(&ks_conflict).unwrap_err();
         assert_eq!(proc_err, ConfigError::InvalidProcessNameFilter);
@@ -972,6 +990,9 @@ milliseconds = 50
         ks_conflict.rules[0].window_filter = Some(crate::core::rule::WindowFilter {
             mode: crate::core::rule::WindowFilterMode::Include,
             process_name: Some("code.exe, chrome.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         let toml_ctx = ConfigManager::save_to_string(&ks_conflict).unwrap();
         let reloaded_ctx = ConfigManager::load_from_str(&toml_ctx).unwrap();
@@ -999,6 +1020,9 @@ milliseconds = 50
             WindowFilter {
                 mode: WindowFilterMode::Include,
                 process_name: Some("code.exe, idea64.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
         cfg.group_filters.insert(
@@ -1006,6 +1030,9 @@ milliseconds = 50
             WindowFilter {
                 mode: WindowFilterMode::Include,
                 process_name: Some("chrome.exe, firefox.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
         cfg.rules[0].set_groups(vec!["coding".to_string()]);
@@ -1019,9 +1046,15 @@ milliseconds = 50
         // Regola senza filtro eredita dal gruppo
         let code_fg = ForegroundWindow {
             process_name: Some("code.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         };
         let chrome_fg = ForegroundWindow {
             process_name: Some("chrome.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         };
         assert!(reloaded.is_rule_contextual(&reloaded.rules[0]));
         assert!(reloaded.rule_matches_context(&reloaded.rules[0], &code_fg));
@@ -1033,6 +1066,9 @@ milliseconds = 50
         multi_rule.window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Exclude,
             process_name: Some("chrome.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         assert!(reloaded.rule_matches_context(&multi_rule, &code_fg));
         assert!(!reloaded.rule_matches_context(&multi_rule, &chrome_fg));
@@ -1044,6 +1080,9 @@ milliseconds = 50
         impossible_rule.window_filter = Some(WindowFilter {
             mode: WindowFilterMode::Include,
             process_name: Some("chrome.exe".to_string()),
+            title_contains: None,
+            class_name: None,
+            fullscreen: None,
         });
         assert!(!reloaded.rule_can_ever_match_context(&impossible_rule));
 
@@ -1054,6 +1093,9 @@ milliseconds = 50
             WindowFilter {
                 mode: WindowFilterMode::Include,
                 process_name: Some("notepad.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
         assert_eq!(
@@ -1126,6 +1168,9 @@ milliseconds = 50
             WindowFilter {
                 mode: WindowFilterMode::Include,
                 process_name: Some("code.exe".to_string()),
+                title_contains: None,
+                class_name: None,
+                fullscreen: None,
             },
         );
         assert!(ConfigManager::validate(&cfg).is_ok());
@@ -1180,14 +1225,28 @@ key = "A"
         assert!(ConfigManager::validate(&cfg).is_ok());
         assert!(cfg.is_process_globally_excluded(&ForegroundWindow {
             process_name: Some("CODE.EXE".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         }));
         assert!(cfg.is_process_globally_excluded(&ForegroundWindow {
             process_name: Some("steam.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         }));
         assert!(!cfg.is_process_globally_excluded(&ForegroundWindow {
             process_name: Some("notepad.exe".to_string()),
+            title: None,
+            class_name: None,
+            is_fullscreen: false,
         }));
-        assert!(!cfg.is_process_globally_excluded(&ForegroundWindow { process_name: None }));
+        assert!(!cfg.is_process_globally_excluded(&ForegroundWindow {
+            process_name: None,
+            title: None,
+            class_name: None,
+            is_fullscreen: false
+        }));
 
         let mut bad = make_sample_valid_config(100);
         bad.settings.excluded_processes = vec!["C:\\Windows\\code.exe".to_string()];
@@ -1381,6 +1440,117 @@ key = "A"
             Err(ConfigError::TooManyGroups {
                 count: MAX_GROUPS_PER_CONFIG + 1,
                 max: MAX_GROUPS_PER_CONFIG,
+            })
+        );
+    }
+
+    #[test]
+    fn test_extended_context_filters_keychord_slow_text_and_auto_suspend() {
+        use crate::core::rule::{ForegroundWindow, WindowFilter, WindowFilterMode};
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.rules[0].window_filter = Some(WindowFilter {
+            mode: WindowFilterMode::Include,
+            process_name: None,
+            title_contains: Some("GitHub, YouTube".to_string()),
+            class_name: Some("Chrome_WidgetWin_1".to_string()),
+            fullscreen: Some(true),
+        });
+        assert!(ConfigManager::validate(&cfg).is_ok());
+        let fg = ForegroundWindow {
+            process_name: Some("chrome.exe".to_string()),
+            title: Some("GitHub - Pull requests".to_string()),
+            class_name: Some("Chrome_WidgetWin_1".to_string()),
+            is_fullscreen: true,
+        };
+        assert!(cfg.rules[0].matches_foreground(&fg));
+        assert!(!cfg.is_process_globally_excluded(&fg));
+
+        let mut bad = make_sample_valid_config(100);
+        bad.rules[0].window_filter = Some(WindowFilter {
+            title_contains: Some(" , ".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::EmptyWindowFilter)
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.rules[0].window_filter = Some(WindowFilter {
+            title_contains: Some("bad\0title".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::InvalidContextFilter)
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.rules[0].window_filter = Some(WindowFilter {
+            class_name: Some("a".repeat(MAX_WINDOW_FILTER_LEN + 1)),
+            ..Default::default()
+        });
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::WindowFilterTooLong {
+                max: MAX_WINDOW_FILTER_LEN
+            })
+        );
+
+        let mut cfg = make_sample_valid_config(100);
+        cfg.rules[0].actions = vec![
+            InputAction::KeyChord {
+                binding: KeyBinding::from_str("Ctrl+Shift+Escape").unwrap(),
+            },
+            InputAction::SendText {
+                text: "ciao".to_string(),
+                slow: true,
+            },
+        ];
+        cfg.settings.auto_suspend_on_lock = true;
+        cfg.settings.auto_suspend_idle_seconds = Some(MAX_AUTO_SUSPEND_IDLE_SECONDS);
+        assert!(ConfigManager::validate(&cfg).is_ok());
+        let serialized = toml::to_string(&cfg).unwrap();
+        let loaded = ConfigManager::load_from_str(&serialized).unwrap();
+        assert!(loaded.settings.auto_suspend_on_lock);
+        assert_eq!(
+            loaded.settings.auto_suspend_idle_seconds,
+            Some(MAX_AUTO_SUSPEND_IDLE_SECONDS)
+        );
+        assert!(matches!(
+            &loaded.rules[0].actions[0],
+            InputAction::KeyChord { binding } if binding.to_string() == "Ctrl+Shift+Escape"
+        ));
+        assert!(matches!(
+            &loaded.rules[0].actions[1],
+            InputAction::SendText { slow: true, .. }
+        ));
+
+        let mut bad = make_sample_valid_config(100);
+        bad.rules[0].actions = vec![InputAction::KeyChord {
+            binding: KeyBinding::from_str("A").unwrap(),
+        }];
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::KeyChordRequiresModifier {
+                rule_id: "sample".to_string()
+            })
+        );
+
+        let mut bad = make_sample_valid_config(100);
+        bad.settings.auto_suspend_idle_seconds = Some(0);
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::InvalidAutoSuspendIdle {
+                max: MAX_AUTO_SUSPEND_IDLE_SECONDS
+            })
+        );
+        bad.settings.auto_suspend_idle_seconds = Some(MAX_AUTO_SUSPEND_IDLE_SECONDS + 1);
+        assert_eq!(
+            ConfigManager::validate(&bad),
+            Err(ConfigError::InvalidAutoSuspendIdle {
+                max: MAX_AUTO_SUSPEND_IDLE_SECONDS
             })
         );
     }

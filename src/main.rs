@@ -415,6 +415,31 @@ fn main() {
                     persist_runtime_diagnostics(&runner);
                 }
             }
+            MessageLoopEvent::SessionLocked => {
+                let auto_suspend = runner
+                    .active_config()
+                    .is_some_and(|cfg| cfg.settings.auto_suspend_on_lock);
+                if auto_suspend && runner.state().is_active() {
+                    runner.pause();
+                    refresh_tray_if_state_changed(&mut tray, &runner.state(), &mut last_tray_state);
+                    tracing::info!("Sessione Windows bloccata: servizio sospeso automaticamente");
+                }
+            }
+            MessageLoopEvent::AutoSuspendTick => {
+                if runner.state().is_active()
+                    && let Some(cfg) = runner.active_config()
+                    && let Some(idle_seconds) = cfg.settings.auto_suspend_idle_seconds
+                    && let Some(idle_ms) = rustbind::platform::windows::session::idle_duration_ms()
+                    && idle_ms >= idle_seconds.saturating_mul(1000)
+                {
+                    runner.pause();
+                    refresh_tray_if_state_changed(&mut tray, &runner.state(), &mut last_tray_state);
+                    tracing::info!(
+                        idle_seconds,
+                        "Inattività utente rilevata: servizio sospeso automaticamente"
+                    );
+                }
+            }
             MessageLoopEvent::Quit => {
                 tracing::info!("Ricevuto segnale di terminazione loop");
                 break;

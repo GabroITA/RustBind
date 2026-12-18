@@ -78,6 +78,15 @@ pub enum ConfigError {
         max: u64,
     },
 
+    #[error("La combinazione KeyChord richiede almeno un modificatore")]
+    KeyChordRequiresModifier { rule_id: String },
+
+    #[error("Filtro titolo/classe non valido o vuoto")]
+    InvalidContextFilter,
+
+    #[error("Soglia di auto-sospensione inattività fuori intervallo (1..={max} secondi)")]
+    InvalidAutoSuspendIdle { max: u64 },
+
     #[error("Il nome della regola non può essere vuoto")]
     EmptyRuleName,
 

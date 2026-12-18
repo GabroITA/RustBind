@@ -2,7 +2,12 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::binding::KeyBinding;
 use crate::core::key::VirtualKey;
+
+const fn is_false(value: &bool) -> bool {
+    !*value
+}
 
 /// Pulsanti standard e laterali del mouse supportati da Win32 `SendInput` (`INPUT_MOUSE`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -60,12 +65,18 @@ impl MouseWheelDirection {
 pub enum InputAction {
     /// Pressione e rilascio immediato di un tasto virtuale.
     KeyClick { key: VirtualKey },
+    /// Combinazione di modificatori + tasto (pressione ordinata e rilascio inverso).
+    KeyChord { binding: KeyBinding },
     /// Pressione (down) di un tasto virtuale.
     KeyDown { key: VirtualKey },
     /// Rilascio (up) di un tasto virtuale.
     KeyUp { key: VirtualKey },
-    /// Digitazione di testo Unicode sintetico.
-    SendText { text: String },
+    /// Digitazione di testo Unicode sintetico (con opzione scrittura lenta carattere per carattere).
+    SendText {
+        text: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        slow: bool,
+    },
     /// Pausa deterministica di durata specificata in millisecondi.
     Delay { milliseconds: u64 },
     /// Pressione e rilascio immediato di un pulsante del mouse.
@@ -88,14 +99,19 @@ impl fmt::Debug for InputAction {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::KeyClick { key } => f.debug_struct("KeyClick").field("key", key).finish(),
+            Self::KeyChord { binding } => f
+                .debug_struct("KeyChord")
+                .field("binding", binding)
+                .finish(),
             Self::KeyDown { key } => f.debug_struct("KeyDown").field("key", key).finish(),
             Self::KeyUp { key } => f.debug_struct("KeyUp").field("key", key).finish(),
-            Self::SendText { text } => f
+            Self::SendText { text, slow } => f
                 .debug_struct("SendText")
                 .field(
                     "text",
                     &format_args!("<redacted, {} chars>", text.chars().count()),
                 )
+                .field("slow", slow)
                 .finish(),
             Self::Delay { milliseconds } => f
                 .debug_struct("Delay")
