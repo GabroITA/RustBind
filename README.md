@@ -60,6 +60,7 @@ RustBind separates always-on background execution from configuration into two co
   - Live trigger capture and live keyboard + mouse action recorder (daemon rules are automatically suspended via IPC while recording and resumed on close only if they were active) with inline scroll/move editing, column-aligned action rows, hover chip deletion, and undo/redo (`Ctrl+Z` / `Ctrl+Y`).
   - **Drag & drop `.toml` import** anywhere onto the window (when no modal is open) or import/export via native file dialogs — dropped configuration `.toml` profiles are **activated and reloaded in the daemon immediately**, and dropped **Custom Theme `.toml`** files are imported and activated immediately as the custom theme.
   - Single canonical configuration folder (`%APPDATA%\RustBind\configs\`, starting with `config.toml`) with single-click profile switching and fail-closed backup/restore.
+  - Global rule search (`Ctrl+F`), bulk enable/disable, per-rule sequence stats (events and total delay), adjustable UI scale (80-150%), complete multi-profile config folder, and read-only IPC `status`/handshake diagnostics.
   - **5 languages** (English default, Italian, French, German, Spanish) synchronized across both UI and daemon tray menu/tooltips, plus **10 built-in themes** (5 dark including *GTA VI — Vice Sunset*, 5 light, and *True Black* `#000000`) and a full **Custom Theme Editor** (per-element color pickers including base text, dark/light mode, True Black, 4 grouped border-radius sliders, and TOML theme import/export) persisted in `%APPDATA%\RustBind\preferences.toml`.
   - **GitHub Updates & Project Links**: on-demand `"Check for updates"` (in *Settings -> General*), optional automatic update checking with a persistent update notice (`Close`, `Changelog`, `Update`), verified SHA-256 self-update via WinHTTP, and tray notification item (`Update available`) when an update is cached.
   - Clean borderless settings/status sections separated by inset horizontal dividers, with automatic subtab/editor reset when switching top-level tabs.
@@ -100,6 +101,8 @@ RustBind separates always-on background execution from configuration into two co
 ---
 
 ## CLI Usage (`rustbindctl.exe`)
+
+- Offline commands (no daemon needed): `rustbindctl validate [file.toml]` checks and validates a configuration; `rustbindctl doctor [file.toml]` reports config health, active/enabled rules, snapshots and recovery draft. `--config <path>` is also accepted. Pass `-h` for the full list.
 
 ```text
 rustbindctl.exe status   # Query daemon state (active | paused | error) and active rule count

@@ -572,6 +572,7 @@ pub struct ThemeConfig {
     pub auto_check_updates: bool,
     pub rules_split_ratio: f32,
     pub groups_split_ratio: f32,
+    pub ui_scale: f32,
     pub window_w: f32,
     pub window_h: f32,
     pub window_x: Option<f32>,
@@ -588,6 +589,7 @@ impl Default for ThemeConfig {
             auto_check_updates: true,
             rules_split_ratio: DEFAULT_RULES_SPLIT_RATIO,
             groups_split_ratio: DEFAULT_GROUPS_SPLIT_RATIO,
+            ui_scale: 1.0,
             window_w: DEFAULT_WINDOW_W,
             window_h: DEFAULT_WINDOW_H,
             window_x: None,
@@ -673,6 +675,9 @@ impl ThemeConfig {
         {
             cfg.window_h = clamped;
         }
+        if let Some(scale) = toml_as_f32(doc.get("ui_scale")) {
+            cfg.ui_scale = scale.clamp(0.8, 1.5);
+        }
         if let Some(clamped) = toml_as_f32(doc.get("window_x")).and_then(clamp_window_pos) {
             cfg.window_x = Some(clamped);
         }
@@ -717,6 +722,10 @@ impl ThemeConfig {
         table.insert(
             "groups_split_ratio".to_string(),
             toml::Value::Float(round4(self.groups_split_ratio.clamp(0.18, 0.75))),
+        );
+        table.insert(
+            "ui_scale".to_string(),
+            toml::Value::Float(round4(self.ui_scale.clamp(0.8, 1.5))),
         );
         table.insert(
             "window_w".to_string(),
@@ -947,6 +956,7 @@ mod tests {
             window_h: 700.0,
             window_x: Some(120.0),
             window_y: Some(80.0),
+            ui_scale: 1.0,
         };
         apply_theme_to_style(&mut style, &true_black_gta, 10);
         assert_eq!(style.visuals.panel_fill, egui::Color32::BLACK);

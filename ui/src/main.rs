@@ -1525,6 +1525,18 @@ impl RustBindUiApp {
                     {
                         app.rule_filter_only_enabled = false;
                     }
+                    if !app.editor.is_locked_invalid() {
+                        if ui.button(s.btn_enable_all).clicked() {
+                            for r in &mut app.editor.draft.rules {
+                                r.enabled = true;
+                            }
+                        }
+                        if ui.button(s.btn_disable_all).clicked() {
+                            for r in &mut app.editor.draft.rules {
+                                r.enabled = false;
+                            }
+                        }
+                    }
                 });
                 ui.add_space(4.0);
 
@@ -1905,6 +1917,14 @@ impl RustBindUiApp {
                 }
 
                 ui.add_space(4.0);
+                let seq_events =
+                    rustbind::engine::circuit_breaker::count_sequence_events(&rule.actions);
+                let seq_delay =
+                    rustbind::engine::circuit_breaker::total_sequence_delay_ms(&rule.actions);
+                ui.small(format!(
+                    "{}: {} · {} ms",
+                    s.label_sequence_stats, seq_events, seq_delay
+                ));
                 if ui.button(s.btn_dry_run).clicked() {
                     pending_dry_run_rule = true;
                 }
@@ -4661,6 +4681,14 @@ impl RustBindUiApp {
         section_frame().show(ui, |ui| {
             ui.strong(s.section_input_controls);
             ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(s.label_ui_scale);
+                ui.add(
+                    egui::Slider::new(&mut self.theme_config.ui_scale, 0.8..=1.5)
+                        .clamping(egui::SliderClamping::Always),
+                );
+            });
+            ui.add_space(4.0);
 
             egui::Grid::new("settings_general_grid")
                 .num_columns(2)
@@ -7184,6 +7212,7 @@ impl eframe::App for RustBindUiApp {
             }
         }
         let root_ctx = ui.ctx().clone();
+        root_ctx.set_zoom_factor(self.theme_config.ui_scale.clamp(0.8, 1.5));
         self.handle_close_request(&root_ctx);
         self.handle_editor_shortcuts(&root_ctx);
 

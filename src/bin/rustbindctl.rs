@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+
+use rustbind::config::ConfigManager;
 use rustbind::ipc_protocol::{
     IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE, IPC_RESUME_SUCCESS_OR_ACTIVE,
     IPC_STATE_ACTIVE, IPC_STATE_ERROR, IPC_STATE_PAUSED, IPC_SUSPEND_REJECTED_ERROR_STATE,
@@ -10,10 +13,12 @@ const EXIT_INVALID_ARGS: i32 = 1;
 const EXIT_DAEMON_UNAVAILABLE: i32 = 3;
 const EXIT_IPC_OR_ERROR_STATE: i32 = 4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum CliAction {
     Help,
     Command(IpcCommand),
+    Validate { path: Option<PathBuf> },
+    Doctor { path: Option<PathBuf> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +29,7 @@ struct CliOutcome {
 }
 
 fn usage_text() -> &'static str {
-    "Uso: rustbindctl <comando>\n\nComandi disponibili:\n  status      Interroga lo stato del daemon e il numero di regole attive\n  suspend     Sospende cautelativamente l'esecuzione del daemon\n  resume      Riprende l'esecuzione del daemon dallo stato in pausa\n  reload      Ricarica la configurazione TOML nel daemon in esecuzione\n  -h, --help  Mostra questo messaggio di aiuto"
+    "Uso: rustbindctl <comando> [--config <percorso>]\n\nComandi disponibili:\n  status      Interroga lo stato del daemon e il numero di regole attive\n  suspend     Sospende cautelativamente l'esecuzione del daemon\n  resume      Riprende l'esecuzione del daemon dallo stato in pausa\n  reload      Ricarica la configurazione TOML nel daemon in esecuzione\n  validate [file.toml]  Valida offline una configurazione (default: profilo attivo)\n  doctor [file.toml]    Diagnostica offline configurazione, snapshot e bozza recupero\n  -h, --help  Mostra questo messaggio di aiuto"
 }
 
 fn parse_cli_args<I, S>(args: I) -> Result<CliAction, String>
@@ -34,22 +39,131 @@ where
 {
     let mut iter = args.into_iter();
     let _program = iter.next();
-
-    let Some(first) = iter.next() else {
+    let rest: Vec<String> = iter.map(|s| s.as_ref().to_string()).collect();
+    let Some(first) = rest.first() else {
         return Err("Errore: comando mancante.".to_string());
     };
+    let first = first.as_str();
 
-    if iter.next().is_some() {
-        return Err("Errore: troppi argomenti specificati.".to_string());
-    }
+    let offline_path = |extra: &[String]| -> Result<Option<PathBuf>, String> {
+        match extra {
+            [] => Ok(None),
+            [path] => Ok(Some(PathBuf::from(path))),
+            [flag, path] if flag == "--config" => Ok(Some(PathBuf::from(path))),
+            _ => Err("Errore: troppi argomenti specificati.".to_string()),
+        }
+    };
 
-    match first.as_ref() {
-        "-h" | "--help" => Ok(CliAction::Help),
-        "status" => Ok(CliAction::Command(IpcCommand::GetStatus)),
-        "suspend" => Ok(CliAction::Command(IpcCommand::Suspend)),
-        "resume" => Ok(CliAction::Command(IpcCommand::Resume)),
-        "reload" => Ok(CliAction::Command(IpcCommand::ReloadConfig)),
+    match first {
+        "-h" | "--help" => {
+            if rest.len() > 1 {
+                return Err("Errore: troppi argomenti specificati.".to_string());
+            }
+            Ok(CliAction::Help)
+        }
+        "validate" => Ok(CliAction::Validate {
+            path: offline_path(&rest[1..])?,
+        }),
+        "doctor" => Ok(CliAction::Doctor {
+            path: offline_path(&rest[1..])?,
+        }),
+        "status" | "suspend" | "resume" | "reload" => {
+            if rest.len() > 1 {
+                return Err("Errore: troppi argomenti specificati.".to_string());
+            }
+            Ok(CliAction::Command(match first {
+                "status" => IpcCommand::GetStatus,
+                "suspend" => IpcCommand::Suspend,
+                "resume" => IpcCommand::Resume,
+                _ => IpcCommand::ReloadConfig,
+            }))
+        }
         other => Err(format!("Errore: comando non riconosciuto '{}'.", other)),
+    }
+}
+
+fn resolve_offline_config_path(path: Option<PathBuf>) -> Result<PathBuf, String> {
+    match path {
+        Some(p) => Ok(p),
+        None => ConfigManager::default_active_config_path()
+            .or_else(|_| ConfigManager::default_config_path())
+            .map_err(|e| format!("Errore: percorso configurazione non disponibile: {e}")),
+    }
+}
+
+fn run_offline_validate(path: Option<PathBuf>) -> CliOutcome {
+    let path = match resolve_offline_config_path(path) {
+        Ok(p) => p,
+        Err(e) => {
+            return CliOutcome {
+                exit_code: EXIT_IPC_OR_ERROR_STATE,
+                stdout: None,
+                stderr: Some(e),
+            };
+        }
+    };
+    match ConfigManager::load_from_file(&path) {
+        Ok(cfg) => CliOutcome {
+            exit_code: EXIT_OK,
+            stdout: Some(format!(
+                "valid=true rules={} groups={} schema_version={} path={}",
+                cfg.rules.len(),
+                cfg.settings.compatibility_groups.len(),
+                cfg.schema_version,
+                path.display()
+            )),
+            stderr: None,
+        },
+        Err(e) => CliOutcome {
+            exit_code: EXIT_IPC_OR_ERROR_STATE,
+            stdout: None,
+            stderr: Some(format!("invalid=true error={e}")),
+        },
+    }
+}
+
+fn run_offline_doctor(path: Option<PathBuf>) -> CliOutcome {
+    let path = match resolve_offline_config_path(path) {
+        Ok(p) => p,
+        Err(e) => {
+            return CliOutcome {
+                exit_code: EXIT_IPC_OR_ERROR_STATE,
+                stdout: None,
+                stderr: Some(e),
+            };
+        }
+    };
+    let cfg = match ConfigManager::load_from_file(&path) {
+        Ok(c) => c,
+        Err(e) => {
+            return CliOutcome {
+                exit_code: EXIT_IPC_OR_ERROR_STATE,
+                stdout: None,
+                stderr: Some(format!("config=invalid error={e}")),
+            };
+        }
+    };
+    let enabled = cfg.rules.iter().filter(|r| r.enabled).count();
+    let snapshots = ConfigManager::list_snapshots()
+        .map(|v| v.len())
+        .unwrap_or(0);
+    let recovery = ConfigManager::default_recovery_draft_path()
+        .ok()
+        .is_some_and(|p| p.is_file());
+    CliOutcome {
+        exit_code: EXIT_OK,
+        stdout: Some(format!(
+            "config=ok path={}\nrules={} enabled_rules={} active_groups={} excluded_processes={} compatibility_groups={}\nsnapshots={} recovery_draft={}",
+            path.display(),
+            cfg.rules.len(),
+            enabled,
+            cfg.settings.active_groups.len(),
+            cfg.settings.excluded_processes.len(),
+            cfg.settings.compatibility_groups.len(),
+            snapshots,
+            recovery
+        )),
+        stderr: None,
     }
 }
 
@@ -190,15 +304,15 @@ fn main() {
         }
     };
 
-    let cmd = match action {
+    let outcome = match action {
         CliAction::Help => {
             println!("{}", usage_text());
             std::process::exit(EXIT_OK);
         }
-        CliAction::Command(c) => c,
+        CliAction::Validate { path } => run_offline_validate(path),
+        CliAction::Doctor { path } => run_offline_doctor(path),
+        CliAction::Command(cmd) => format_ipc_outcome(cmd, send_command(cmd)),
     };
-
-    let outcome = format_ipc_outcome(cmd, send_command(cmd));
     if let Some(out) = outcome.stdout {
         println!("{}", out);
     }
