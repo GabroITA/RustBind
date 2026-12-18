@@ -77,6 +77,15 @@ RustBind separates always-on background execution from configuration into two co
 
 ---
 
+## Authenticode Signing (Optional)
+
+The repository contains no certificate. `cargo xtask package` signs the staged executables and the MSI automatically when signing is configured, then verifies them with `signtool verify /pa /v`:
+
+- `RUSTBIND_SIGN_PFX` = path to a `.pfx` certificate (plus optional `RUSTBIND_SIGN_PASSWORD`), or `RUSTBIND_SIGN_THUMBPRINT` = SHA-1 thumbprint of a certificate in the current user certificate store.
+- `RUSTBIND_SIGN_TIMESTAMP_URL` = RFC 3161 timestamp URL (default `http://timestamp.digicert.com`).
+- Requirement: Windows SDK Signing Tools (`signtool.exe`) on `PATH`. Without these variables the package is built unsigned and the command prints a notice.
+- Evaluation note: use an OV/EV code-signing certificate kept outside the repository (PFX or hardware token/HSM). Never commit certificates or passwords.
+
 ## Getting Started
 
 ### Requirements
@@ -104,6 +113,7 @@ RustBind separates always-on background execution from configuration into two co
 
 ## CLI Usage (`rustbindctl.exe`)
 
+- `rustbindctl handshake` checks the daemon IPC protocol version (read-only).
 - Offline commands (no daemon needed): `rustbindctl validate [file.toml]` checks and validates a configuration; `rustbindctl doctor [file.toml]` reports config health, active/enabled rules, snapshots and recovery draft. `--config <path>` is also accepted. Pass `-h` for the full list.
 
 ```text

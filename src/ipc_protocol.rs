@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+/// Versione del protocollo IPC (usata dall'handshake read-only).
+pub const IPC_PROTOCOL_VERSION: u8 = 1;
+
 /// Dimensione massima del payload di un singolo frame IPC (16 byte).
 pub const MAX_IPC_FRAME_SIZE: usize = 16;
 
@@ -8,6 +11,7 @@ pub const IPC_CMD_GET_STATUS: u8 = 0x01;
 pub const IPC_CMD_SUSPEND: u8 = 0x02;
 pub const IPC_CMD_RELOAD_CONFIG: u8 = 0x03;
 pub const IPC_CMD_RESUME: u8 = 0x04;
+pub const IPC_CMD_HANDSHAKE: u8 = 0x05;
 
 /// Byte di risposta GetStatus: successo.
 pub const IPC_RESP_STATUS_SUCCESS: u8 = 0x00;
@@ -45,6 +49,7 @@ pub enum IpcCommand {
     Suspend,
     ReloadConfig,
     Resume,
+    Handshake,
 }
 
 /// Risposte trasmesse dal server IPC al client connesso.
@@ -54,6 +59,7 @@ pub enum IpcResponse {
     Suspend { outcome: u8 },
     Reload { outcome: u8 },
     Resume { outcome: u8 },
+    Handshake { protocol_version: u8 },
     Error,
 }
 
@@ -90,6 +96,7 @@ pub fn encode_ipc_command(cmd: IpcCommand) -> [u8; 5] {
         IpcCommand::Suspend => IPC_CMD_SUSPEND,
         IpcCommand::ReloadConfig => IPC_CMD_RELOAD_CONFIG,
         IpcCommand::Resume => IPC_CMD_RESUME,
+        IpcCommand::Handshake => IPC_CMD_HANDSHAKE,
     };
     let len_bytes = 1u32.to_le_bytes();
     [
@@ -147,6 +154,7 @@ pub fn parse_ipc_payload(payload: &[u8]) -> Result<IpcCommand, IpcProtocolError>
         IPC_CMD_SUSPEND => Ok(IpcCommand::Suspend),
         IPC_CMD_RELOAD_CONFIG => Ok(IpcCommand::ReloadConfig),
         IPC_CMD_RESUME => Ok(IpcCommand::Resume),
+        IPC_CMD_HANDSHAKE => Ok(IpcCommand::Handshake),
         opcode => Err(IpcProtocolError::UnknownOpcode(opcode)),
     }
 }
@@ -203,6 +211,14 @@ pub fn encode_ipc_response(response: &IpcResponse) -> Vec<u8> {
             bytes.push(*outcome);
             bytes
         }
+        IpcResponse::Handshake { protocol_version } => {
+            let payload_len = 2u32;
+            let mut bytes = Vec::with_capacity(6);
+            bytes.extend_from_slice(&payload_len.to_le_bytes());
+            bytes.push(IPC_CMD_HANDSHAKE);
+            bytes.push(*protocol_version);
+            bytes
+        }
         IpcResponse::Error => {
             let payload_len = 1u32;
             let mut bytes = Vec::with_capacity(5);
@@ -249,6 +265,9 @@ fn decode_ipc_response_payload(payload: &[u8]) -> Result<IpcResponse, IpcProtoco
                     Err(IpcProtocolError::UnknownOpcode(payload[1]))
                 }
             }
+            IPC_CMD_HANDSHAKE => Ok(IpcResponse::Handshake {
+                protocol_version: payload[1],
+            }),
             other => Err(IpcProtocolError::UnknownOpcode(other)),
         }
     } else if payload.len() == 6 {
@@ -399,6 +418,27 @@ mod tests {
     }
 
     #[test]
+    fn test_handshake_roundtrip() {
+        assert_eq!(
+            encode_ipc_command(IpcCommand::Handshake),
+            [1, 0, 0, 0, IPC_CMD_HANDSHAKE]
+        );
+        assert_eq!(
+            parse_ipc_payload(&[IPC_CMD_HANDSHAKE]),
+            Ok(IpcCommand::Handshake)
+        );
+        let bytes = encode_ipc_response(&IpcResponse::Handshake {
+            protocol_version: IPC_PROTOCOL_VERSION,
+        });
+        assert_eq!(
+            decode_ipc_response(&bytes),
+            Ok(IpcResponse::Handshake {
+                protocol_version: IPC_PROTOCOL_VERSION
+            })
+        );
+    }
+
+    #[test]
     fn test_parse_ipc_payload_unknown_opcode() {
         for opcode in [0x00, 0x80, 0xFF] {
             assert_eq!(
@@ -410,8 +450,8 @@ mod tests {
 
     #[test]
     fn test_parse_ipc_payload_forbidden_opcodes_range() {
-        // Verifica che ogni opcode non autorizzato nel range 0x05..=0x7F venga categoricamente respinto
-        for opcode in 0x05..=0x7F {
+        // Verifica che ogni opcode non autorizzato nel range 0x06..=0x7F venga categoricamente respinto
+        for opcode in 0x06..=0x7F {
             assert_eq!(
                 parse_ipc_payload(&[opcode]),
                 Err(IpcProtocolError::UnknownOpcode(opcode)),

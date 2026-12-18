@@ -2,9 +2,9 @@ use std::path::PathBuf;
 
 use rustbind::config::ConfigManager;
 use rustbind::ipc_protocol::{
-    IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE, IPC_RESUME_SUCCESS_OR_ACTIVE,
-    IPC_STATE_ACTIVE, IPC_STATE_ERROR, IPC_STATE_PAUSED, IPC_SUSPEND_REJECTED_ERROR_STATE,
-    IPC_SUSPEND_SUCCESS_OR_PAUSED, IpcCommand, IpcResponse,
+    IPC_PROTOCOL_VERSION, IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE,
+    IPC_RESUME_SUCCESS_OR_ACTIVE, IPC_STATE_ACTIVE, IPC_STATE_ERROR, IPC_STATE_PAUSED,
+    IPC_SUSPEND_REJECTED_ERROR_STATE, IPC_SUSPEND_SUCCESS_OR_PAUSED, IpcCommand, IpcResponse,
 };
 use rustbind::platform::windows::ipc_client::{IpcClientError, send_command};
 
@@ -29,7 +29,7 @@ struct CliOutcome {
 }
 
 fn usage_text() -> &'static str {
-    "Uso: rustbindctl <comando> [--config <percorso>]\n\nComandi disponibili:\n  status      Interroga lo stato del daemon e il numero di regole attive\n  suspend     Sospende cautelativamente l'esecuzione del daemon\n  resume      Riprende l'esecuzione del daemon dallo stato in pausa\n  reload      Ricarica la configurazione TOML nel daemon in esecuzione\n  validate [file.toml]  Valida offline una configurazione (default: profilo attivo)\n  doctor [file.toml]    Diagnostica offline configurazione, snapshot e bozza recupero\n  -h, --help  Mostra questo messaggio di aiuto"
+    "Uso: rustbindctl <comando> [--config <percorso>]\n\nComandi disponibili:\n  status      Interroga lo stato del daemon e il numero di regole attive\n  suspend     Sospende cautelativamente l'esecuzione del daemon\n  resume      Riprende l'esecuzione del daemon dallo stato in pausa\n  reload      Ricarica la configurazione TOML nel daemon in esecuzione\n  handshake   Verifica la versione del protocollo IPC del daemon (read-only)\n  validate [file.toml]  Valida offline una configurazione (default: profilo attivo)\n  doctor [file.toml]    Diagnostica offline configurazione, snapshot e bozza recupero\n  -h, --help  Mostra questo messaggio di aiuto"
 }
 
 fn parse_cli_args<I, S>(args: I) -> Result<CliAction, String>
@@ -67,7 +67,7 @@ where
         "doctor" => Ok(CliAction::Doctor {
             path: offline_path(&rest[1..])?,
         }),
-        "status" | "suspend" | "resume" | "reload" => {
+        "status" | "suspend" | "resume" | "reload" | "handshake" => {
             if rest.len() > 1 {
                 return Err("Errore: troppi argomenti specificati.".to_string());
             }
@@ -75,6 +75,7 @@ where
                 "status" => IpcCommand::GetStatus,
                 "suspend" => IpcCommand::Suspend,
                 "resume" => IpcCommand::Resume,
+                "handshake" => IpcCommand::Handshake,
                 _ => IpcCommand::ReloadConfig,
             }))
         }
@@ -282,6 +283,23 @@ fn format_ipc_outcome(cmd: IpcCommand, result: Result<IpcResponse, IpcClientErro
                 )),
             },
         },
+        (IpcCommand::Handshake, IpcResponse::Handshake { protocol_version }) => {
+            if protocol_version != IPC_PROTOCOL_VERSION {
+                CliOutcome {
+                    exit_code: EXIT_IPC_OR_ERROR_STATE,
+                    stdout: None,
+                    stderr: Some(format!(
+                        "Errore: versione protocollo IPC non supportata (0x{protocol_version:02X})."
+                    )),
+                }
+            } else {
+                CliOutcome {
+                    exit_code: EXIT_OK,
+                    stdout: Some(format!("protocol={protocol_version}")),
+                    stderr: None,
+                }
+            }
+        }
         (_, IpcResponse::Error) => CliOutcome {
             exit_code: EXIT_IPC_OR_ERROR_STATE,
             stdout: None,

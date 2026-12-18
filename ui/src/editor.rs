@@ -635,6 +635,89 @@ impl EditorState {
         self.notice = Some((false, msg));
     }
 
+    /// Salva la bozza corrente come profilo in `configs/` e lo attiva.
+    pub fn save_draft_as_profile(&mut self, raw_name: &str, overwrite: bool) -> Result<(), String> {
+        let t = self.language.editor();
+        if self.is_locked_invalid() {
+            return Err(t.active_file_invalid_restore_first.to_string());
+        }
+        let target = ConfigManager::sanitize_profile_filename(raw_name).map_err(|e| {
+            self.language
+                .fmt_msg(t.invalid_target_filename, &[("err", &e.to_string())])
+        })?;
+        let Some(profiles_dir) = &self.profiles_dir else {
+            return Err(t.profiles_dir_unavailable.to_string());
+        };
+        let path = profiles_dir.join(&target);
+        ConfigManager::save_to_file_safe(&self.draft, &path, overwrite).map_err(|e| {
+            self.language
+                .fmt_msg(t.save_failed, &[("err", &e.to_string())])
+        })?;
+        self.persist_active_profile_marker(&target)?;
+        self.active_profile_name = target;
+        self.config_path = Some(path);
+        self.file_kind = LoadedFileKind::Valid;
+        self.saved_baseline = self.draft.clone();
+        self.reset_history();
+        Ok(())
+    }
+
+    /// Rinomina il profilo attivo (non `config.toml`) salvando la bozza su un nuovo file.
+    pub fn rename_active_profile(&mut self, raw_new: &str) -> Result<(), String> {
+        let t = self.language.editor();
+        let old_name = self.active_profile_name.clone();
+        if old_name == "config.toml" {
+            return Err(self
+                .language
+                .fmt_msg(t.invalid_target_filename, &[("err", "config.toml")]));
+        }
+        let new_name = ConfigManager::sanitize_profile_filename(raw_new).map_err(|e| {
+            self.language
+                .fmt_msg(t.invalid_target_filename, &[("err", &e.to_string())])
+        })?;
+        if new_name == old_name {
+            return Ok(());
+        }
+        let Some(profiles_dir) = self.profiles_dir.clone() else {
+            return Err(t.profiles_dir_unavailable.to_string());
+        };
+        if profiles_dir.join(&new_name).exists() {
+            return Err(self
+                .language
+                .fmt_msg(t.invalid_target_filename, &[("err", "exists")]));
+        }
+        self.save_draft_as_profile(&new_name, false)?;
+        let old_path = profiles_dir.join(&old_name);
+        if old_path.is_file() {
+            fs::remove_file(&old_path).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Elimina un profilo non attivo e diverso da `config.toml`.
+    pub fn delete_profile(&mut self, raw_name: &str) -> Result<(), String> {
+        let t = self.language.editor();
+        let name = ConfigManager::sanitize_profile_filename(raw_name).map_err(|e| {
+            self.language
+                .fmt_msg(t.invalid_target_filename, &[("err", &e.to_string())])
+        })?;
+        if name == self.active_profile_name || name == "config.toml" {
+            return Err(self
+                .language
+                .fmt_msg(t.invalid_target_filename, &[("err", &name)]));
+        }
+        let Some(profiles_dir) = &self.profiles_dir else {
+            return Err(t.profiles_dir_unavailable.to_string());
+        };
+        let path = profiles_dir.join(&name);
+        if !path.is_file() {
+            return Err(self
+                .language
+                .fmt_msg(t.profile_not_found, &[("name", &name)]));
+        }
+        fs::remove_file(&path).map_err(|e| e.to_string())
+    }
+
     /// Attiva un singolo file `.toml` dentro `configs/` (senza duplicare o sovrascrivere altri file).
     pub fn switch_active_profile(&mut self, target_name: &str) -> Result<(), String> {
         if target_name == self.active_profile_name {

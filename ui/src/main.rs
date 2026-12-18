@@ -419,6 +419,7 @@ struct RustBindUiApp {
     rules_split_ratio: f32,
     groups_split_ratio: f32,
     focus_rule_search: bool,
+    new_profile_name: String,
     last_seen_draft: Config,
     last_draft_change_at: Option<Instant>,
     layout_dirty_since: Option<Instant>,
@@ -539,6 +540,7 @@ impl RustBindUiApp {
             rules_split_ratio,
             groups_split_ratio,
             focus_rule_search: false,
+            new_profile_name: String::new(),
             last_seen_draft,
             last_draft_change_at: None,
             layout_dirty_since: None,
@@ -4487,6 +4489,9 @@ impl RustBindUiApp {
         let profiles = self.editor.available_profiles();
         let active_profile = self.editor.active_profile_name.clone();
         let mut pending_switch: Option<String> = None;
+        let mut save_profile_req: Option<String> = None;
+        let mut rename_profile_req: Option<String> = None;
+        let mut delete_profile_req: Option<String> = None;
         let ctx = ui.ctx().clone();
 
         section_frame().show(ui, |ui| {
@@ -4562,13 +4567,72 @@ impl RustBindUiApp {
                 ui.horizontal_wrapped(|ui| {
                     for profile_name in &profiles {
                         let is_active = *profile_name == active_profile;
-                        if ui.radio(is_active, profile_name).clicked() && !is_active {
-                            pending_switch = Some(profile_name.clone());
-                        }
+                        ui.horizontal(|ui| {
+                            if ui.radio(is_active, profile_name).clicked() && !is_active {
+                                pending_switch = Some(profile_name.clone());
+                            }
+                            if !is_active
+                                && profile_name != "config.toml"
+                                && ui.button(s.btn_delete_profile).clicked()
+                            {
+                                delete_profile_req = Some(profile_name.clone());
+                            }
+                        });
+                    }
+                });
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.new_profile_name)
+                            .hint_text(s.profile_name_hint)
+                            .desired_width(220.0),
+                    );
+                    let has_name = !self.new_profile_name.trim().is_empty();
+                    if ui
+                        .add_enabled(has_name, egui::Button::new(s.btn_save_profile))
+                        .clicked()
+                    {
+                        save_profile_req = Some(self.new_profile_name.clone());
+                    }
+                    if ui
+                        .add_enabled(
+                            has_name && active_profile != "config.toml",
+                            egui::Button::new(s.btn_rename_profile),
+                        )
+                        .clicked()
+                    {
+                        rename_profile_req = Some(self.new_profile_name.clone());
                     }
                 });
             }
         });
+
+        if let Some(name) = save_profile_req {
+            match self.editor.save_draft_as_profile(&name, false) {
+                Ok(()) => {
+                    self.new_profile_name.clear();
+                    self.show_toast(false, s.toast_profile_saved);
+                    self.request_reload(&ctx);
+                }
+                Err(err) => self.show_toast(true, err),
+            }
+        }
+        if let Some(name) = rename_profile_req {
+            match self.editor.rename_active_profile(&name) {
+                Ok(()) => {
+                    self.new_profile_name.clear();
+                    self.show_toast(false, s.toast_profile_renamed);
+                    self.request_reload(&ctx);
+                }
+                Err(err) => self.show_toast(true, err),
+            }
+        }
+        if let Some(name) = delete_profile_req {
+            match self.editor.delete_profile(&name) {
+                Ok(()) => self.show_toast(false, s.toast_profile_deleted),
+                Err(err) => self.show_toast(true, err),
+            }
+        }
 
         if let LoadedFileKind::Invalid { error_message } = &self.editor.file_kind.clone() {
             self.render_invalid_file_gate(ui, error_message);

@@ -238,6 +238,87 @@ fn run_cmd(program: &str, args: &[&str], cwd: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const DEFAULT_SIGN_TIMESTAMP_URL: &str = "http://timestamp.digicert.com";
+
+fn signing_configured() -> bool {
+    let has_pfx = env::var("RUSTBIND_SIGN_PFX").is_ok_and(|v| !v.trim().is_empty());
+    let has_thumb = env::var("RUSTBIND_SIGN_THUMBPRINT").is_ok_and(|v| !v.trim().is_empty());
+    has_pfx || has_thumb
+}
+
+fn build_signtool_sign_args(path: &Path) -> Result<Vec<String>, String> {
+    let pfx = env::var("RUSTBIND_SIGN_PFX")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let thumb = env::var("RUSTBIND_SIGN_THUMBPRINT")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    if pfx.is_none() && thumb.is_none() {
+        return Err("Nessun certificato di firma configurato.".to_string());
+    }
+    let ts_url = env::var("RUSTBIND_SIGN_TIMESTAMP_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_SIGN_TIMESTAMP_URL.to_string());
+    let mut args = vec![
+        "sign".to_string(),
+        "/fd".to_string(),
+        "sha256".to_string(),
+        "/td".to_string(),
+        "sha256".to_string(),
+        "/tr".to_string(),
+        ts_url,
+    ];
+    if let Some(pfx_path) = pfx {
+        args.push("/f".to_string());
+        args.push(pfx_path);
+        if let Ok(pwd) = env::var("RUSTBIND_SIGN_PASSWORD")
+            && !pwd.is_empty()
+        {
+            args.push("/p".to_string());
+            args.push(pwd);
+        }
+    } else if let Some(thumbprint) = thumb {
+        args.push("/sha1".to_string());
+        args.push(thumbprint);
+    }
+    args.push(path.to_string_lossy().into_owned());
+    Ok(args)
+}
+
+fn run_signtool(args: &[String], cwd: &Path) -> Result<(), String> {
+    let status = Command::new("signtool")
+        .args(args)
+        .current_dir(cwd)
+        .status()
+        .map_err(|e| {
+            format!(
+                "Impossibile avviare signtool ({e}). Installa Windows SDK Signing Tools per firmare."
+            )
+        })?;
+    if !status.success() {
+        return Err("signtool terminato con errore durante la firma Authenticode.".to_string());
+    }
+    Ok(())
+}
+
+fn sign_authenticode_if_configured(repo: &Path, target: &Path) -> Result<(), String> {
+    if !signing_configured() {
+        return Ok(());
+    }
+    let sign_args = build_signtool_sign_args(target)?;
+    run_signtool(&sign_args, repo)?;
+    let verify_args = vec![
+        "verify".to_string(),
+        "/pa".to_string(),
+        "/v".to_string(),
+        target.to_string_lossy().into_owned(),
+    ];
+    run_signtool(&verify_args, repo)?;
+    println!("Firma Authenticode verificata: {}", target.display());
+    Ok(())
+}
+
 fn run_package(repo: &Path, args: &PackageArgs) -> Result<(), String> {
     let version = read_workspace_version(repo)?;
     println!("RustBind workspace version: v{version}");
@@ -300,6 +381,15 @@ fn run_package(repo: &Path, args: &PackageArgs) -> Result<(), String> {
     for bin in REQUIRED_BINS {
         fs::copy(release_dir.join(bin), stage_dir.join(bin))
             .map_err(|e| format!("Copia di {bin} fallita: {e}"))?;
+    }
+    if signing_configured() {
+        for bin in REQUIRED_BINS {
+            sign_authenticode_if_configured(repo, &stage_dir.join(bin))?;
+        }
+    } else {
+        println!(
+            "Firma Authenticode non configurata (imposta RUSTBIND_SIGN_PFX o RUSTBIND_SIGN_THUMBPRINT): pacchetto non firmato."
+        );
     }
 
     let readme = format!(
@@ -397,6 +487,7 @@ Percorso predefinito configurazione e log:
             )
         })?;
 
+        sign_authenticode_if_configured(repo, &msi_path)?;
         let msi_digest = sha256::sha256_file(&msi_path)
             .map_err(|e| format!("Calcolo SHA-256 MSI fallito: {e}"))?;
         let leaf = msi_path

@@ -119,7 +119,8 @@ impl DaemonStatusView {
             Ok(
                 IpcResponse::Suspend { .. }
                 | IpcResponse::Reload { .. }
-                | IpcResponse::Resume { .. },
+                | IpcResponse::Resume { .. }
+                | IpcResponse::Handshake { .. },
             ) => Self::Error("Risposta IPC inattesa per la richiesta GetStatus.".to_string()),
             Err(IpcClientError::DaemonNotRunning | IpcClientError::PipeBusyTimeout) => {
                 Self::NotRunning

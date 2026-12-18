@@ -737,6 +737,13 @@ fn handle_connected_client(pipe: HANDLE, ctx: &IpcWorkerContext) {
             };
             send_and_log_response(pipe, stop_event, &response, "Status");
         }
+        IpcCommand::Handshake => {
+            tracing::debug!("Ricevuto comando IPC autorizzato: Handshake");
+            let response = IpcResponse::Handshake {
+                protocol_version: crate::ipc_protocol::IPC_PROTOCOL_VERSION,
+            };
+            send_and_log_response(pipe, stop_event, &response, "Handshake");
+        }
         IpcCommand::Suspend => {
             tracing::info!("Ricevuto comando IPC autorizzato: Suspend");
             let current_state = ctx
