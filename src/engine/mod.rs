@@ -1108,6 +1108,90 @@ mod tests {
     }
 
     #[test]
+    fn test_contextual_foreground_switch_keeps_stable_hotkey_registered_with_same_id() {
+        use crate::core::rule::{ForegroundWindow, WindowFilter, WindowFilterMode};
+
+        let platform = MockPlatform::new();
+        let clock = Arc::new(SystemClock::new());
+        let mut config = make_test_config();
+        config.rules.truncate(1);
+        // Regola contestuale (indice 0) seguita da una regola stabile: verificare che
+        // il cambio di finestra non deregistri/riregistri la regola stabile.
+        config.rules.insert(
+            0,
+            Rule {
+                id: "code_only".to_string(),
+                name: "Code Only".to_string(),
+                groups: default_rule_groups(),
+                enabled: true,
+                wait_for_modifier_release: false,
+                window_filter: Some(WindowFilter {
+                    mode: WindowFilterMode::Include,
+                    process_name: Some("code.exe".to_string()),
+                }),
+                trigger: Trigger::Hotkey {
+                    binding: KeyBinding::from_str("Alt+Left").unwrap(),
+                },
+                actions: vec![InputAction::KeyClick {
+                    key: VirtualKey::Home,
+                }],
+            },
+        );
+        config.rules[1].id = "stable_rule".to_string();
+
+        let mut runner = EngineRunner::new(platform.clone(), platform.clone(), clock, &Ok(config));
+        assert_eq!(runner.active_rules_count(), 1);
+
+        let stable_id = {
+            let reg = platform
+                .registered_hotkeys
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            *reg.iter()
+                .find_map(|(id, b)| (*b == KeyBinding::from_str("Ctrl+1").unwrap()).then_some(id))
+                .expect("hotkey stabile registrata")
+        };
+
+        runner.on_foreground_changed(ForegroundWindow {
+            process_name: Some("code.exe".to_string()),
+        });
+        assert_eq!(runner.active_rules_count(), 2);
+        {
+            let reg = platform
+                .registered_hotkeys
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            let stable_id_after = reg
+                .iter()
+                .find_map(|(id, b)| (*b == KeyBinding::from_str("Ctrl+1").unwrap()).then_some(*id));
+            assert_eq!(stable_id_after, Some(stable_id));
+            assert!(
+                reg.values()
+                    .any(|b| *b == KeyBinding::from_str("Alt+Left").unwrap())
+            );
+        }
+
+        runner.on_foreground_changed(ForegroundWindow {
+            process_name: Some("notepad.exe".to_string()),
+        });
+        assert_eq!(runner.active_rules_count(), 1);
+        let reg = platform
+            .registered_hotkeys
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        assert_eq!(
+            reg.iter().find_map(|(id, b)| {
+                (*b == KeyBinding::from_str("Ctrl+1").unwrap()).then_some(*id)
+            }),
+            Some(stable_id)
+        );
+        assert!(
+            !reg.values()
+                .any(|b| *b == KeyBinding::from_str("Alt+Left").unwrap())
+        );
+    }
+
+    #[test]
     fn test_rate_limiter_never_hangs_when_batch_exceeds_limit() {
         let clock = Arc::new(MockClock::new());
         let mut limiter = RateLimiter::new(clock.clone(), 1);

@@ -15,8 +15,10 @@ use crate::platform::traits::{HotkeyId, HotkeyManager, InputSender, PlatformErro
 
 /// Voce registrata per una hotkey utente (primaria della regola o variante con modificatori aggiuntivi pass-through).
 struct RegisteredRuleHotkey {
-    rule: Rule,
+    rule: Arc<Rule>,
+    binding: KeyBinding,
     is_primary: bool,
+    contextual: bool,
 }
 
 /// Indica se il tasto può produrre caratteri tramite `AltGr` (`Ctrl+Alt`) su layout europei/italiani.
@@ -148,7 +150,7 @@ where
     kill_switch_id: HotkeyId,
     registered_resume_hotkey: Option<HotkeyId>,
     active_rules_count: Arc<AtomicUsize>,
-    active_config: Option<Config>,
+    active_config: Option<Arc<Config>>,
     system_claimed_bindings: HashSet<KeyBinding>,
     current_foreground: ForegroundWindow,
     active_contextual_rule_ids: Vec<String>,
@@ -281,7 +283,7 @@ where
                 }
 
                 self.system_claimed_bindings = claimed_bindings;
-                self.active_config = Some(config.clone());
+                self.active_config = Some(Arc::new(config.clone()));
                 self.sync_user_rules_for_foreground(true);
             }
         }
@@ -315,39 +317,72 @@ where
         }
     }
 
-    /// Sincronizza dinamicamente le sole hotkey utente (ID >= 3) compatibili con il contesto attivo,
+    /// Sincronizza dinamicamente le hotkey utente (ID >= 3) compatibili con il contesto attivo,
     /// preservando in ogni istante Kill-Switch e hotkey di ripresa senza interruzioni.
+    ///
+    /// A un reload completo (`force = true`) registra tutte le regole ammissibili. A un cambio
+    /// di finestra in primo piano aggiorna in modo differenziale solo le regole contestuali:
+    /// le hotkey delle regole globali/stabili restano registrate senza essere toccate.
     fn sync_user_rules_for_foreground(&mut self, force: bool) {
         let Some(config) = self.active_config.clone() else {
             return;
         };
 
-        let eligible_rules: Vec<Rule> = config
+        let eligible_contextual_ids: Vec<String> = config
             .rules
             .iter()
             .filter(|rule| {
-                rule.enabled && config.rule_matches_context(rule, &self.current_foreground)
+                rule.enabled
+                    && config.rule_matches_context(rule, &self.current_foreground)
+                    && config.is_rule_contextual(rule)
             })
-            .cloned()
+            .map(|rule| rule.id.clone())
             .collect();
 
-        let desired_ids: Vec<String> = eligible_rules.iter().map(|r| r.id.clone()).collect();
-        if !force && desired_ids == self.active_contextual_rule_ids {
-            return;
-        }
+        if !force {
+            if eligible_contextual_ids == self.active_contextual_rule_ids {
+                return;
+            }
 
-        // Deregistra solo le hotkey utente precedenti mantenendo sempre attivi kill-switch e resume_hotkey.
-        let prev_user_ids: Vec<HotkeyId> = self.rules_by_hotkey.keys().copied().collect();
-        for id in prev_user_ids {
-            let _ = self.hotkey_manager.unregister(id);
+            // Deregistra solo le hotkey delle regole contestuali, mantenendo attive
+            // quelle stabili e senza ricrearne gli handle.
+            let prev_contextual_ids: Vec<HotkeyId> = self
+                .rules_by_hotkey
+                .iter()
+                .filter(|(_, entry)| entry.contextual)
+                .map(|(id, _)| *id)
+                .collect();
+            for id in prev_contextual_ids {
+                let _ = self.hotkey_manager.unregister(id);
+                self.rules_by_hotkey.remove(&id);
+            }
+            for rule in &config.rules {
+                if config.is_rule_contextual(rule) {
+                    self.skipped_rules_by_id.remove(&rule.id);
+                }
+            }
         }
-        self.rules_by_hotkey.clear();
 
         let mut claimed_bindings = self.system_claimed_bindings.clone();
         let mut next_id = 3u32;
-        let mut registered_primary_rules: Vec<(Rule, KeyBinding)> = Vec::new();
+        if let Some(max_id) = self.rules_by_hotkey.keys().map(|id| id.0).max() {
+            next_id = max_id.saturating_add(1);
+        }
+        for entry in self.rules_by_hotkey.values() {
+            claimed_bindings.insert(entry.binding);
+        }
 
-        for rule in eligible_rules {
+        let mut registered_primary_rules: Vec<(Arc<Rule>, KeyBinding, bool)> = Vec::new();
+
+        for rule in &config.rules {
+            let contextual = config.is_rule_contextual(rule);
+            if !force && !contextual {
+                continue;
+            }
+            if !(rule.enabled && config.rule_matches_context(rule, &self.current_foreground)) {
+                continue;
+            }
+            let rule = Arc::new(rule.clone());
             let Trigger::Hotkey { binding } = rule.trigger;
             if binding == config.settings.kill_switch
                 || config.settings.resume_hotkey == Some(binding)
@@ -393,15 +428,17 @@ where
                 self.rules_by_hotkey.insert(
                     id,
                     RegisteredRuleHotkey {
-                        rule: rule.clone(),
+                        rule: Arc::clone(&rule),
+                        binding,
                         is_primary: true,
+                        contextual,
                     },
                 );
-                registered_primary_rules.push((rule, binding));
+                registered_primary_rules.push((rule, binding, contextual));
             }
         }
 
-        for (rule, base_binding) in registered_primary_rules {
+        for (rule, base_binding, contextual) in registered_primary_rules {
             for variant in passthrough_hotkey_variants(&base_binding) {
                 if !claimed_bindings.insert(variant) {
                     continue;
@@ -418,15 +455,17 @@ where
                     self.rules_by_hotkey.insert(
                         id,
                         RegisteredRuleHotkey {
-                            rule: rule.clone(),
+                            rule: Arc::clone(&rule),
+                            binding: variant,
                             is_primary: false,
+                            contextual,
                         },
                     );
                 }
             }
         }
 
-        self.active_contextual_rule_ids = desired_ids;
+        self.active_contextual_rule_ids = eligible_contextual_ids;
         let primary_count = self
             .rules_by_hotkey
             .values()
@@ -602,7 +641,7 @@ where
 
     /// Restituisce la configurazione attiva correntemente caricata dal daemon, se valida.
     pub fn active_config(&self) -> Option<&Config> {
-        self.active_config.as_ref()
+        self.active_config.as_deref()
     }
 
     /// Indica se la registrazione dell'eventuale `resume_hotkey` è fallita in Windows.

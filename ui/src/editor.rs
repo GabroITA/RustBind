@@ -442,22 +442,27 @@ impl EditorState {
         ConfigManager::validate(&self.draft)
     }
 
-    /// Indica se il pulsante "Salva configurazione" può essere abilitato.
-    pub fn can_save(&self) -> bool {
+    /// Variante di `can_save` che riusa l'esito di una validazione già calcolata.
+    pub fn can_save_with_validation(&self, validation_ok: bool) -> bool {
         if self.is_locked_invalid() || self.config_path.is_none() {
             return false;
         }
         let has_changes_or_new_rules = self.is_dirty()
             || (matches!(self.file_kind, LoadedFileKind::Missing) && !self.draft.rules.is_empty());
-        has_changes_or_new_rules && self.validate_live().is_ok()
+        has_changes_or_new_rules && validation_ok
+    }
+
+    /// Indica se il pulsante "Salva configurazione" può essere abilitato.
+    #[cfg(test)]
+    pub fn can_save(&self) -> bool {
+        self.can_save_with_validation(self.validate_live().is_ok())
     }
 
     /// Salva la bozza su disco in modo atomico e sicuro (`allow_backup_and_overwrite_invalid = false`).
     pub fn save(&mut self) -> Result<(), String> {
+        let t = self.language.editor();
         if self.is_locked_invalid() {
-            let msg =
-                "Impossibile salvare: il file su disco non è valido (usa il ripristino esplicito)."
-                    .to_string();
+            let msg = t.save_locked_invalid.to_string();
             self.notice = Some((true, msg.clone()));
             return Err(msg);
         }
@@ -466,7 +471,7 @@ impl EditorState {
             let msg = self
                 .path_error
                 .clone()
-                .unwrap_or_else(|| "Percorso config.toml non disponibile.".to_string());
+                .unwrap_or_else(|| t.config_path_unavailable.to_string());
             self.notice = Some((true, msg.clone()));
             return Err(msg);
         };
@@ -480,7 +485,9 @@ impl EditorState {
                 Ok(())
             }
             Err(err) => {
-                let msg = format!("Salvataggio fallito: {}", err);
+                let msg = self
+                    .language
+                    .fmt_msg(t.save_failed, &[("err", &err.to_string())]);
                 self.notice = Some((true, msg.clone()));
                 Err(msg)
             }
@@ -535,13 +542,16 @@ impl EditorState {
 
     /// Valida un file `.toml` esterno per l'importazione e segnala se sovrascriverà un profilo esistente.
     pub fn prepare_import_from_path(&self, src_path: &Path) -> Result<ImportCandidate, String> {
+        let t = self.language.editor();
         let cfg = ConfigManager::load_from_file(src_path).map_err(|e| e.to_string())?;
         let raw_name = src_path
             .file_name()
             .and_then(|n| n.to_str())
-            .ok_or_else(|| "Nome file di origine non valido.".to_string())?;
-        let target_name = ConfigManager::sanitize_profile_filename(raw_name)
-            .map_err(|e| format!("Nome file destinazione non valido: {}", e))?;
+            .ok_or_else(|| t.invalid_source_filename.to_string())?;
+        let target_name = ConfigManager::sanitize_profile_filename(raw_name).map_err(|e| {
+            self.language
+                .fmt_msg(t.invalid_target_filename, &[("err", &e.to_string())])
+        })?;
 
         let exists_in_profiles = self
             .profiles_dir
@@ -561,18 +571,18 @@ impl EditorState {
     ///
     /// Restituisce `Ok(true)` per attivare la ricarica nel daemon.
     pub fn apply_import(&mut self, candidate: ImportCandidate) -> Result<bool, String> {
+        let t = self.language.editor();
         if self.is_locked_invalid() {
-            return Err(
-                "File attivo non valido: ripristina prima dalla sezione File di configurazione."
-                    .to_string(),
-            );
+            return Err(t.active_file_invalid_restore_first.to_string());
         }
         let Some(profiles_dir) = &self.profiles_dir else {
-            return Err("Directory dei profili non disponibile.".to_string());
+            return Err(t.profiles_dir_unavailable.to_string());
         };
         let profile_path = profiles_dir.join(&candidate.target_name);
-        ConfigManager::save_to_file_safe(&candidate.config, &profile_path, true)
-            .map_err(|e| format!("Importazione fallita: {}", e))?;
+        ConfigManager::save_to_file_safe(&candidate.config, &profile_path, true).map_err(|e| {
+            self.language
+                .fmt_msg(t.import_failed, &[("err", &e.to_string())])
+        })?;
         self.persist_active_profile_marker(&candidate.target_name)?;
 
         self.active_profile_name = candidate.target_name.clone();
@@ -591,14 +601,13 @@ impl EditorState {
     }
 
     fn show_imported_notice(&mut self, name: &str, activated: bool) {
-        let msg = if activated {
-            format!(
-                "Configurazione '{}' importata e applicata al profilo attivo.",
-                name
-            )
+        let t = self.language.editor();
+        let template = if activated {
+            t.imported_and_applied
         } else {
-            format!("Configurazione '{}' importata con successo.", name)
+            t.imported_ok
         };
+        let msg = self.language.fmt_msg(template, &[("name", name)]);
         self.notice = Some((false, msg));
     }
 
@@ -607,28 +616,29 @@ impl EditorState {
         if target_name == self.active_profile_name {
             return Ok(());
         }
+        let t = self.language.editor();
         if self.is_locked_invalid() {
-            return Err(
-                "Impossibile cambiare configurazione mentre il file attivo è bloccato in stato non valido."
-                    .to_string(),
-            );
+            return Err(t.switch_locked_invalid.to_string());
         }
         let Some(profiles_dir) = &self.profiles_dir else {
-            return Err("Directory dei profili non disponibile.".to_string());
+            return Err(t.profiles_dir_unavailable.to_string());
         };
 
         let target_path = profiles_dir.join(target_name);
         let (next_cfg, next_kind) = if target_path.exists() {
-            let cfg = ConfigManager::load_from_file(&target_path)
-                .map_err(|e| format!("Impossibile caricare '{}': {}", target_name, e))?;
+            let cfg = ConfigManager::load_from_file(&target_path).map_err(|e| {
+                self.language.fmt_msg(
+                    t.load_profile_failed,
+                    &[("name", target_name), ("err", &e.to_string())],
+                )
+            })?;
             (cfg, LoadedFileKind::Valid)
         } else if target_name == "config.toml" {
             (Config::default(), LoadedFileKind::Missing)
         } else {
-            return Err(format!(
-                "File di configurazione '{}' non trovato.",
-                target_name
-            ));
+            return Err(self
+                .language
+                .fmt_msg(t.profile_not_found, &[("name", target_name)]));
         };
 
         self.persist_active_profile_marker(target_name)?;
@@ -644,30 +654,33 @@ impl EditorState {
             Some(0)
         };
         self.reset_history();
-        self.notice = Some((
-            false,
-            format!("Configurazione attiva impostata su '{}'.", target_name),
-        ));
+        let msg = self
+            .language
+            .fmt_msg(t.active_profile_set, &[("name", target_name)]);
+        self.notice = Some((false, msg));
         Ok(())
     }
 
     /// Esporta la configurazione corrente in bozza nel percorso scelto dall'utente.
     pub fn export_current_draft(&self, dest_path: &Path) -> Result<(), String> {
-        ConfigManager::export_to_file(&self.draft, dest_path)
-            .map_err(|e| format!("Esportazione fallita: {}", e))
+        let t = self.language.editor();
+        ConfigManager::export_to_file(&self.draft, dest_path).map_err(|e| {
+            self.language
+                .fmt_msg(t.export_failed, &[("err", &e.to_string())])
+        })
     }
 
     /// Flusso esplicito di ripristino per file corrotto: richiede conferma e crea copia `.bak.<timestamp>`.
     pub fn restore_with_backup(&mut self) -> Result<PathBuf, String> {
+        let t = self.language.editor();
         if !self.confirm_overwrite_invalid {
-            let msg = "Spunta la casella di conferma prima di creare il backup e ripristinare."
-                .to_string();
+            let msg = t.confirm_backup_required.to_string();
             self.notice = Some((true, msg.clone()));
             return Err(msg);
         }
 
         let Some(path) = self.config_path.clone() else {
-            let msg = "Percorso config.toml non disponibile.".to_string();
+            let msg = t.config_path_unavailable.to_string();
             self.notice = Some((true, msg.clone()));
             return Err(msg);
         };
@@ -682,13 +695,11 @@ impl EditorState {
                 self.confirm_overwrite_invalid = false;
                 self.last_backup_path = Some(backup_path.clone());
                 self.reset_history();
-                self.notice = Some((
-                    false,
-                    format!(
-                        "Backup creato in {} e configurazione vuota ripristinata.",
-                        backup_path.display()
-                    ),
-                ));
+                let msg = self.language.fmt_msg(
+                    t.backup_restored,
+                    &[("path", &backup_path.display().to_string())],
+                );
+                self.notice = Some((false, msg));
                 Ok(backup_path)
             }
             Ok(None) => {
@@ -698,14 +709,13 @@ impl EditorState {
                 self.selected_rule_idx = None;
                 self.confirm_overwrite_invalid = false;
                 self.reset_history();
-                self.notice = Some((
-                    false,
-                    "Configurazione ripristinata con valori predefiniti.".to_string(),
-                ));
+                self.notice = Some((false, t.restore_default_done.to_string()));
                 Ok(path)
             }
             Err(err) => {
-                let msg = format!("Ripristino fallito: {}", err);
+                let msg = self
+                    .language
+                    .fmt_msg(t.restore_failed, &[("err", &err.to_string())]);
                 self.notice = Some((true, msg.clone()));
                 Err(msg)
             }
@@ -740,7 +750,7 @@ impl EditorState {
             .collect();
         let trimmed_base = base_name.trim();
         let seed = if trimmed_base.is_empty() {
-            "Regola"
+            self.language.editor().default_rule_name
         } else {
             trimmed_base
         };
@@ -1071,12 +1081,10 @@ impl EditorState {
     }
 
     /// Registra un nuovo gruppo personalizzato persistente in `Config.groups` previa validazione.
-    pub fn add_custom_group(&mut self, raw_name: &str) -> Result<String, &'static str> {
+    pub fn add_custom_group(&mut self, raw_name: &str) -> Result<String, String> {
         let trimmed = raw_name.trim();
         if !is_valid_ascii_identifier(trimmed) {
-            return Err(
-                "Nome gruppo non valido: usa solo caratteri ASCII alfanumerici, '_' o '-'.",
-            );
+            return Err(self.language.editor().invalid_group_name.to_string());
         }
         let group = trimmed.to_string();
         if group != default_rule_group() && !self.draft.groups.iter().any(|g| g == &group) {
@@ -1087,10 +1095,10 @@ impl EditorState {
 
     /// Elimina un gruppo personalizzato (vietato per `"default"`), rimuovendolo da tutte le regole
     /// (lasciando senza gruppo e disattivate le regole che restano prive di gruppi) e da `active_groups`.
-    pub fn delete_group(&mut self, group: &str) -> Result<(), &'static str> {
+    pub fn delete_group(&mut self, group: &str) -> Result<(), String> {
         let target = group.trim();
         if target == default_rule_group() {
-            return Err("Il gruppo predefinito 'default' non può essere eliminato.");
+            return Err(self.language.editor().default_group_undeletable.to_string());
         }
         self.draft.groups.retain(|g| g.trim() != target);
         self.draft.group_filters.remove(target);
@@ -1189,7 +1197,7 @@ impl EditorState {
         &mut self,
         rule_ids: &HashSet<String>,
         raw_group: &str,
-    ) -> Result<usize, &'static str> {
+    ) -> Result<usize, String> {
         let group = self.add_custom_group(raw_group)?;
         let mut added = 0usize;
         for rule in &mut self.draft.rules {
@@ -1264,12 +1272,13 @@ impl EditorState {
         keep_rule_id: &str,
         remove_rule_ids: &HashSet<String>,
         merge_groups_from_removed: bool,
-    ) -> Result<usize, &'static str> {
+    ) -> Result<usize, String> {
+        let t = self.language.editor();
         let Some(keep_idx) = self.draft.rules.iter().position(|r| r.id == keep_rule_id) else {
-            return Err("La regola selezionata da mantenere non esiste più.");
+            return Err(t.keep_rule_missing.to_string());
         };
         if remove_rule_ids.contains(keep_rule_id) {
-            return Err("La regola da mantenere non può essere inclusa tra quelle da eliminare.");
+            return Err(t.keep_rule_in_removed.to_string());
         }
 
         if merge_groups_from_removed {

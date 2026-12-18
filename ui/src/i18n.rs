@@ -2531,6 +2531,197 @@ const ES: UiStrings = UiStrings {
     btn_save_and_update: "Guardar y actualizar",
 };
 
+/// Messaggi localizzati dell'editor configurazione (errori e notifiche operative).
+/// I segnaposto `{name}`, `{err}`, `{path}` vengono sostituiti con `Language::fmt_msg`.
+pub struct EditorStrings {
+    pub save_locked_invalid: &'static str,
+    pub config_path_unavailable: &'static str,
+    pub save_failed: &'static str,
+    pub invalid_source_filename: &'static str,
+    pub invalid_target_filename: &'static str,
+    pub active_file_invalid_restore_first: &'static str,
+    pub profiles_dir_unavailable: &'static str,
+    pub import_failed: &'static str,
+    pub imported_and_applied: &'static str,
+    pub imported_ok: &'static str,
+    pub switch_locked_invalid: &'static str,
+    pub load_profile_failed: &'static str,
+    pub profile_not_found: &'static str,
+    pub active_profile_set: &'static str,
+    pub export_failed: &'static str,
+    pub confirm_backup_required: &'static str,
+    pub backup_restored: &'static str,
+    pub restore_default_done: &'static str,
+    pub restore_failed: &'static str,
+    pub default_rule_name: &'static str,
+    pub invalid_group_name: &'static str,
+    pub default_group_undeletable: &'static str,
+    pub keep_rule_missing: &'static str,
+    pub keep_rule_in_removed: &'static str,
+    pub autostart_read_failed: &'static str,
+}
+
+const EDITOR_EN: EditorStrings = EditorStrings {
+    save_locked_invalid: "Cannot save: the file on disk is invalid (use explicit restore).",
+    config_path_unavailable: "config.toml path unavailable.",
+    save_failed: "Save failed: {err}",
+    invalid_source_filename: "Invalid source file name.",
+    invalid_target_filename: "Invalid destination file name: {err}",
+    active_file_invalid_restore_first: "Active file is invalid: restore it first from the Configuration file section.",
+    profiles_dir_unavailable: "Profiles directory unavailable.",
+    import_failed: "Import failed: {err}",
+    imported_and_applied: "Configuration '{name}' imported and applied to the active profile.",
+    imported_ok: "Configuration '{name}' imported successfully.",
+    switch_locked_invalid: "Cannot switch configuration while the active file is locked in an invalid state.",
+    load_profile_failed: "Cannot load '{name}': {err}",
+    profile_not_found: "Configuration file '{name}' not found.",
+    active_profile_set: "Active configuration set to '{name}'.",
+    export_failed: "Export failed: {err}",
+    confirm_backup_required: "Tick the confirmation box before creating the backup and restoring.",
+    backup_restored: "Backup created at {path} and empty configuration restored.",
+    restore_default_done: "Configuration restored to default values.",
+    restore_failed: "Restore failed: {err}",
+    default_rule_name: "Rule",
+    invalid_group_name: "Invalid group name: use only ASCII alphanumeric characters, '_' or '-'.",
+    default_group_undeletable: "The default group 'default' cannot be deleted.",
+    keep_rule_missing: "The rule selected to keep no longer exists.",
+    keep_rule_in_removed: "The rule to keep cannot be included among those to delete.",
+    autostart_read_failed: "Failed to read autostart state: {err}",
+};
+
+const EDITOR_IT: EditorStrings = EditorStrings {
+    save_locked_invalid: "Impossibile salvare: il file su disco non è valido (usa il ripristino esplicito).",
+    config_path_unavailable: "Percorso config.toml non disponibile.",
+    save_failed: "Salvataggio fallito: {err}",
+    invalid_source_filename: "Nome file di origine non valido.",
+    invalid_target_filename: "Nome file destinazione non valido: {err}",
+    active_file_invalid_restore_first: "File attivo non valido: ripristina prima dalla sezione File di configurazione.",
+    profiles_dir_unavailable: "Directory dei profili non disponibile.",
+    import_failed: "Importazione fallita: {err}",
+    imported_and_applied: "Configurazione '{name}' importata e applicata al profilo attivo.",
+    imported_ok: "Configurazione '{name}' importata con successo.",
+    switch_locked_invalid: "Impossibile cambiare configurazione mentre il file attivo è bloccato in stato non valido.",
+    load_profile_failed: "Impossibile caricare '{name}': {err}",
+    profile_not_found: "File di configurazione '{name}' non trovato.",
+    active_profile_set: "Configurazione attiva impostata su '{name}'.",
+    export_failed: "Esportazione fallita: {err}",
+    confirm_backup_required: "Spunta la casella di conferma prima di creare il backup e ripristinare.",
+    backup_restored: "Backup creato in {path} e configurazione vuota ripristinata.",
+    restore_default_done: "Configurazione ripristinata con valori predefiniti.",
+    restore_failed: "Ripristino fallito: {err}",
+    default_rule_name: "Regola",
+    invalid_group_name: "Nome gruppo non valido: usa solo caratteri ASCII alfanumerici, '_' o '-'.",
+    default_group_undeletable: "Il gruppo predefinito 'default' non può essere eliminato.",
+    keep_rule_missing: "La regola selezionata da mantenere non esiste più.",
+    keep_rule_in_removed: "La regola da mantenere non può essere inclusa tra quelle da eliminare.",
+    autostart_read_failed: "Lettura stato avvio automatico fallita: {err}",
+};
+
+const EDITOR_FR: EditorStrings = EditorStrings {
+    save_locked_invalid: "Impossible d'enregistrer : le fichier sur disque est invalide (utilisez la restauration explicite).",
+    config_path_unavailable: "Chemin config.toml indisponible.",
+    save_failed: "Échec de l'enregistrement : {err}",
+    invalid_source_filename: "Nom du fichier source invalide.",
+    invalid_target_filename: "Nom du fichier de destination invalide : {err}",
+    active_file_invalid_restore_first: "Fichier actif invalide : restaurez-le d'abord depuis la section Fichier de configuration.",
+    profiles_dir_unavailable: "Répertoire des profils indisponible.",
+    import_failed: "Échec de l'importation : {err}",
+    imported_and_applied: "Configuration '{name}' importée et appliquée au profil actif.",
+    imported_ok: "Configuration '{name}' importée avec succès.",
+    switch_locked_invalid: "Impossible de changer de configuration tant que le fichier actif est bloqué dans un état invalide.",
+    load_profile_failed: "Impossible de charger '{name}' : {err}",
+    profile_not_found: "Fichier de configuration '{name}' introuvable.",
+    active_profile_set: "Configuration active définie sur '{name}'.",
+    export_failed: "Échec de l'exportation : {err}",
+    confirm_backup_required: "Cochez la case de confirmation avant de créer la sauvegarde et de restaurer.",
+    backup_restored: "Sauvegarde créée dans {path} et configuration vide restaurée.",
+    restore_default_done: "Configuration restaurée avec les valeurs par défaut.",
+    restore_failed: "Échec de la restauration : {err}",
+    default_rule_name: "Règle",
+    invalid_group_name: "Nom de groupe invalide : utilisez uniquement des caractères ASCII alphanumériques, '_' ou '-'.",
+    default_group_undeletable: "Le groupe par défaut 'default' ne peut pas être supprimé.",
+    keep_rule_missing: "La règle sélectionnée à conserver n'existe plus.",
+    keep_rule_in_removed: "La règle à conserver ne peut pas figurer parmi celles à supprimer.",
+    autostart_read_failed: "Échec de la lecture de l'état de démarrage automatique : {err}",
+};
+
+const EDITOR_DE: EditorStrings = EditorStrings {
+    save_locked_invalid: "Speichern nicht möglich: Die Datei auf dem Datenträger ist ungültig (nutze die explizite Wiederherstellung).",
+    config_path_unavailable: "Pfad zu config.toml nicht verfügbar.",
+    save_failed: "Speichern fehlgeschlagen: {err}",
+    invalid_source_filename: "Ungültiger Name der Quelldatei.",
+    invalid_target_filename: "Ungültiger Name der Zieldatei: {err}",
+    active_file_invalid_restore_first: "Aktive Datei ist ungültig: Stelle sie zuerst im Abschnitt Konfigurationsdatei wieder her.",
+    profiles_dir_unavailable: "Profilverzeichnis nicht verfügbar.",
+    import_failed: "Import fehlgeschlagen: {err}",
+    imported_and_applied: "Konfiguration '{name}' importiert und auf das aktive Profil angewendet.",
+    imported_ok: "Konfiguration '{name}' erfolgreich importiert.",
+    switch_locked_invalid: "Konfiguration kann nicht gewechselt werden, solange die aktive Datei im ungültigen Zustand gesperrt ist.",
+    load_profile_failed: "'{name}' konnte nicht geladen werden: {err}",
+    profile_not_found: "Konfigurationsdatei '{name}' nicht gefunden.",
+    active_profile_set: "Aktive Konfiguration auf '{name}' gesetzt.",
+    export_failed: "Export fehlgeschlagen: {err}",
+    confirm_backup_required: "Aktiviere das Bestätigungsfeld, bevor du die Sicherung erstellst und wiederherstellst.",
+    backup_restored: "Sicherung in {path} erstellt und leere Konfiguration wiederhergestellt.",
+    restore_default_done: "Konfiguration auf Standardwerte zurückgesetzt.",
+    restore_failed: "Wiederherstellung fehlgeschlagen: {err}",
+    default_rule_name: "Regel",
+    invalid_group_name: "Ungültiger Gruppenname: Verwende nur ASCII-Buchstaben, Ziffern, '_' oder '-'.",
+    default_group_undeletable: "Die Standardgruppe 'default' kann nicht gelöscht werden.",
+    keep_rule_missing: "Die zum Behalten gewählte Regel existiert nicht mehr.",
+    keep_rule_in_removed: "Die zu behaltende Regel darf nicht unter den zu löschenden sein.",
+    autostart_read_failed: "Lesen des Autostart-Status fehlgeschlagen: {err}",
+};
+
+const EDITOR_ES: EditorStrings = EditorStrings {
+    save_locked_invalid: "No se puede guardar: el archivo en disco no es válido (usa la restauración explícita).",
+    config_path_unavailable: "Ruta de config.toml no disponible.",
+    save_failed: "Error al guardar: {err}",
+    invalid_source_filename: "Nombre de archivo de origen no válido.",
+    invalid_target_filename: "Nombre de archivo de destino no válido: {err}",
+    active_file_invalid_restore_first: "Archivo activo no válido: restáuralo primero desde la sección Archivo de configuración.",
+    profiles_dir_unavailable: "Directorio de perfiles no disponible.",
+    import_failed: "Error al importar: {err}",
+    imported_and_applied: "Configuración '{name}' importada y aplicada al perfil activo.",
+    imported_ok: "Configuración '{name}' importada correctamente.",
+    switch_locked_invalid: "No se puede cambiar de configuración mientras el archivo activo esté bloqueado en estado no válido.",
+    load_profile_failed: "No se puede cargar '{name}': {err}",
+    profile_not_found: "Archivo de configuración '{name}' no encontrado.",
+    active_profile_set: "Configuración activa establecida en '{name}'.",
+    export_failed: "Error al exportar: {err}",
+    confirm_backup_required: "Marca la casilla de confirmación antes de crear la copia y restaurar.",
+    backup_restored: "Copia creada en {path} y configuración vacía restaurada.",
+    restore_default_done: "Configuración restaurada con los valores predeterminados.",
+    restore_failed: "Error al restaurar: {err}",
+    default_rule_name: "Regla",
+    invalid_group_name: "Nombre de grupo no válido: usa solo caracteres ASCII alfanuméricos, '_' o '-'.",
+    default_group_undeletable: "El grupo predeterminado 'default' no se puede eliminar.",
+    keep_rule_missing: "La regla seleccionada para conservar ya no existe.",
+    keep_rule_in_removed: "La regla que se conserva no puede incluirse entre las que se eliminan.",
+    autostart_read_failed: "Error al leer el estado de inicio automático: {err}",
+};
+
+impl Language {
+    pub fn editor(self) -> &'static EditorStrings {
+        match self {
+            Self::English => &EDITOR_EN,
+            Self::Italian => &EDITOR_IT,
+            Self::French => &EDITOR_FR,
+            Self::German => &EDITOR_DE,
+            Self::Spanish => &EDITOR_ES,
+        }
+    }
+
+    /// Sostituisce i segnaposto `{chiave}` nel template localizzato.
+    pub fn fmt_msg(self, template: &'static str, args: &[(&str, &str)]) -> String {
+        let mut out = template.to_string();
+        for (key, value) in args {
+            out = out.replace(&format!("{{{key}}}"), value);
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use rustbind::config::error::ConfigError;
 use rustbind::config::manager::ConfigManager;
 use rustbind::config::schema::Config;
 use rustbind::core::action::{InputAction, MouseButton, MouseWheelDirection};
@@ -29,7 +30,7 @@ use rustbind::engine::state::{
     read_runtime_diagnostics,
 };
 use rustbind::ipc_protocol::{
-    IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE, IPC_STATE_ACTIVE,
+    IPC_RELOAD_ACCEPTED, IPC_RESUME_REJECTED_ERROR_STATE, IPC_STATE_ACTIVE, IPC_STATE_PAUSED,
     IPC_SUSPEND_REJECTED_ERROR_STATE, IpcCommand, IpcResponse,
 };
 use rustbind::logging::{default_log_directory, read_recent_log_warnings};
@@ -183,6 +184,135 @@ enum IpcTaskMsg {
     },
 }
 
+#[derive(Clone, Copy)]
+enum IpcCommandKind {
+    Suspend,
+    Resume,
+    Reload,
+}
+
+enum IpcJob {
+    GetStatus,
+    Command {
+        cmd: IpcCommand,
+        kind: IpcCommandKind,
+    },
+    CaptureSuspend,
+    CaptureResume,
+}
+
+fn status_matches_expected(res: &Result<IpcResponse, IpcClientError>, expected_state: u8) -> bool {
+    matches!(res, Ok(IpcResponse::Status { state, .. }) if *state == expected_state)
+}
+
+/// Richiede lo stato dopo un comando, ritentando finché non riflette lo stato atteso
+/// o scade il budget (nessun sleep fisso iniziale arbitrario).
+fn send_status_after_command(expected_state: Option<u8>) -> Result<IpcResponse, IpcClientError> {
+    let mut last = send_command(IpcCommand::GetStatus);
+    let Some(expected) = expected_state else {
+        return last;
+    };
+    let deadline = Instant::now() + Duration::from_millis(500);
+    loop {
+        if status_matches_expected(&last, expected) {
+            return last;
+        }
+        if matches!(
+            last,
+            Err(IpcClientError::DaemonNotRunning | IpcClientError::PipeBusyTimeout)
+        ) || Instant::now() >= deadline
+        {
+            return last;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        last = send_command(IpcCommand::GetStatus);
+    }
+}
+
+/// Thread IPC persistente: serializza le richieste della UI evitando di creare un thread
+/// per ogni comando e mantenendo l'ordine tra comando e richiesta di stato successiva.
+fn ipc_worker_loop(rx: Receiver<(IpcJob, egui::Context)>, tx: Sender<IpcTaskMsg>) {
+    while let Ok((job, ctx)) = rx.recv() {
+        match job {
+            IpcJob::GetStatus => {
+                let res = send_command(IpcCommand::GetStatus);
+                let _ = tx.send(IpcTaskMsg::Status(res));
+            }
+            IpcJob::Command { cmd, kind } => {
+                let cmd_res = send_command(cmd);
+                let expected_state = match (&kind, &cmd_res) {
+                    (IpcCommandKind::Suspend, Ok(IpcResponse::Suspend { outcome }))
+                        if *outcome != IPC_SUSPEND_REJECTED_ERROR_STATE =>
+                    {
+                        Some(IPC_STATE_PAUSED)
+                    }
+                    (IpcCommandKind::Resume, Ok(IpcResponse::Resume { outcome }))
+                        if *outcome != IPC_RESUME_REJECTED_ERROR_STATE =>
+                    {
+                        Some(IPC_STATE_ACTIVE)
+                    }
+                    _ => None,
+                };
+                match kind {
+                    IpcCommandKind::Suspend => {
+                        let _ = tx.send(IpcTaskMsg::Suspend(cmd_res));
+                    }
+                    IpcCommandKind::Resume => {
+                        let _ = tx.send(IpcTaskMsg::Resume(cmd_res));
+                    }
+                    IpcCommandKind::Reload => {
+                        let _ = tx.send(IpcTaskMsg::Reload(cmd_res));
+                    }
+                }
+                let status = send_status_after_command(expected_state);
+                let _ = tx.send(IpcTaskMsg::Status(status));
+            }
+            IpcJob::CaptureSuspend => {
+                let mut paused_by_capture = false;
+                let mut error: Option<String> = None;
+                match send_command(IpcCommand::GetStatus) {
+                    Ok(IpcResponse::Status {
+                        state: IPC_STATE_ACTIVE,
+                        ..
+                    }) => match send_command(IpcCommand::Suspend) {
+                        Ok(IpcResponse::Suspend { outcome }) => {
+                            if outcome != IPC_SUSPEND_REJECTED_ERROR_STATE {
+                                paused_by_capture = true;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(err) => error = Some(err.to_string()),
+                    },
+                    Ok(_) => {}
+                    Err(IpcClientError::DaemonNotRunning | IpcClientError::PipeBusyTimeout) => {}
+                    Err(err) => error = Some(err.to_string()),
+                }
+                let status =
+                    send_status_after_command(paused_by_capture.then_some(IPC_STATE_PAUSED));
+                let _ = tx.send(IpcTaskMsg::CaptureSuspend {
+                    paused_by_capture,
+                    status,
+                    error,
+                });
+            }
+            IpcJob::CaptureResume => {
+                let _ = send_command(IpcCommand::Resume);
+                let status = send_status_after_command(Some(IPC_STATE_ACTIVE));
+                let _ = tx.send(IpcTaskMsg::CaptureResume { status });
+            }
+        }
+        ctx.request_repaint();
+    }
+}
+
+fn spawn_installed_apps_load(tx: Sender<Vec<InstalledAppEntry>>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let apps = list_installed_applications();
+        let _ = tx.send(apps);
+        ctx.request_repaint();
+    });
+}
+
 enum UpdateTaskMsg {
     Checked {
         manual: bool,
@@ -296,14 +426,21 @@ struct RustBindUiApp {
     autostart_enabled: bool,
     toast: Option<ToastNotice>,
     ipc_in_flight: bool,
-    tx: Sender<IpcTaskMsg>,
     rx: Receiver<IpcTaskMsg>,
+    ipc_job_tx: Sender<(IpcJob, egui::Context)>,
+    apps_tx: Sender<Vec<InstalledAppEntry>>,
+    apps_rx: Receiver<Vec<InstalledAppEntry>>,
     initial_fetch_started: bool,
     window_identifier_applied: bool,
     was_focused: bool,
     last_poll: Instant,
     installed_apps_cache: Vec<InstalledAppEntry>,
     installed_apps_loaded: bool,
+    installed_apps_loading: bool,
+    validation_cache_draft: Config,
+    cached_validation: Result<(), ConfigError>,
+    cached_conflicts: HashMap<usize, RuleTriggerConflict>,
+    cached_duplicates: Vec<DuplicateActionCluster>,
     app_picker_search: String,
     daemon_diagnostics: Option<DaemonRuntimeDiagnostics>,
     recent_log_warnings: Vec<String>,
@@ -328,6 +465,10 @@ enum KeycapSize {
 impl RustBindUiApp {
     fn new() -> Self {
         let (tx, rx) = mpsc::channel();
+        let (ipc_job_tx, ipc_job_rx) = mpsc::channel::<(IpcJob, egui::Context)>();
+        let worker_tx = tx.clone();
+        std::thread::spawn(move || ipc_worker_loop(ipc_job_rx, worker_tx));
+        let (apps_tx, apps_rx) = mpsc::channel::<Vec<InstalledAppEntry>>();
         let (update_tx, update_rx) = mpsc::channel();
         let mut editor = EditorState::load_default();
         let theme_path = ConfigManager::default_app_data_dir()
@@ -341,6 +482,10 @@ impl RustBindUiApp {
         let rules_split_ratio = theme_config.rules_split_ratio;
         let groups_split_ratio = theme_config.groups_split_ratio;
         let last_seen_draft = editor.draft.clone();
+        let validation_cache_draft = editor.draft.clone();
+        let cached_validation = editor.validate_live();
+        let cached_conflicts = editor.trigger_conflicts();
+        let cached_duplicates = editor.duplicate_action_groups();
         let active_tab = if editor.is_locked_invalid() {
             UiTab::Settings
         } else {
@@ -389,14 +534,21 @@ impl RustBindUiApp {
             autostart_enabled: false,
             toast: None,
             ipc_in_flight: false,
-            tx,
             rx,
+            ipc_job_tx,
+            apps_tx,
+            apps_rx,
             initial_fetch_started: false,
             window_identifier_applied: false,
             was_focused: false,
             last_poll: Instant::now(),
             installed_apps_cache: Vec::new(),
             installed_apps_loaded: false,
+            installed_apps_loading: false,
+            validation_cache_draft,
+            cached_validation,
+            cached_conflicts,
+            cached_duplicates,
             app_picker_search: String::new(),
             daemon_diagnostics: None,
             recent_log_warnings: Vec::new(),
@@ -429,13 +581,15 @@ impl RustBindUiApp {
     }
 
     fn refresh_autostart_state(&mut self) {
+        let lang = self.lang();
         match is_autostart_enabled() {
             Ok(enabled) => self.autostart_enabled = enabled,
             Err(err) => {
-                self.show_toast(
-                    true,
-                    format!("Lettura stato avvio automatico fallita: {}", err),
+                let msg = lang.fmt_msg(
+                    lang.editor().autostart_read_failed,
+                    &[("err", &err.to_string())],
                 );
+                self.show_toast(true, msg);
             }
         }
     }
@@ -456,45 +610,56 @@ impl RustBindUiApp {
         if show_loading {
             self.status_view = DaemonStatusView::Loading;
         }
-        let tx = self.tx.clone();
-        let repaint_ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let res = send_command(IpcCommand::GetStatus);
-            let _ = tx.send(IpcTaskMsg::Status(res));
-            repaint_ctx.request_repaint();
-        });
+        let _ = self.ipc_job_tx.send((IpcJob::GetStatus, ctx.clone()));
     }
 
-    fn spawn_command_and_refresh<F>(&mut self, ctx: &egui::Context, cmd: IpcCommand, wrap: F)
-    where
-        F: FnOnce(Result<IpcResponse, IpcClientError>) -> IpcTaskMsg + Send + 'static,
-    {
+    fn submit_ipc_command(&mut self, ctx: &egui::Context, cmd: IpcCommand, kind: IpcCommandKind) {
         if self.ipc_in_flight {
             return;
         }
         self.ipc_in_flight = true;
-        let tx = self.tx.clone();
-        let repaint_ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let cmd_res = send_command(cmd);
-            let _ = tx.send(wrap(cmd_res));
-            std::thread::sleep(Duration::from_millis(50));
-            let status_res = send_command(IpcCommand::GetStatus);
-            let _ = tx.send(IpcTaskMsg::Status(status_res));
-            repaint_ctx.request_repaint();
-        });
+        let _ = self
+            .ipc_job_tx
+            .send((IpcJob::Command { cmd, kind }, ctx.clone()));
     }
 
     fn request_suspend(&mut self, ctx: &egui::Context) {
-        self.spawn_command_and_refresh(ctx, IpcCommand::Suspend, IpcTaskMsg::Suspend);
+        self.submit_ipc_command(ctx, IpcCommand::Suspend, IpcCommandKind::Suspend);
     }
 
     fn request_resume(&mut self, ctx: &egui::Context) {
-        self.spawn_command_and_refresh(ctx, IpcCommand::Resume, IpcTaskMsg::Resume);
+        self.submit_ipc_command(ctx, IpcCommand::Resume, IpcCommandKind::Resume);
     }
 
     fn request_reload(&mut self, ctx: &egui::Context) {
-        self.spawn_command_and_refresh(ctx, IpcCommand::ReloadConfig, IpcTaskMsg::Reload);
+        self.submit_ipc_command(ctx, IpcCommand::ReloadConfig, IpcCommandKind::Reload);
+    }
+
+    fn begin_installed_apps_load(&mut self, ctx: &egui::Context) {
+        if self.installed_apps_loading {
+            return;
+        }
+        self.installed_apps_loading = true;
+        spawn_installed_apps_load(self.apps_tx.clone(), ctx.clone());
+    }
+
+    fn poll_installed_apps(&mut self) {
+        while let Ok(apps) = self.apps_rx.try_recv() {
+            self.installed_apps_cache = apps;
+            self.installed_apps_loaded = true;
+            self.installed_apps_loading = false;
+        }
+    }
+
+    /// Ricalcola validazione, conflitti trigger e regole duplicate solo quando la bozza cambia.
+    fn ensure_derived_caches(&mut self) {
+        if self.validation_cache_draft == self.editor.draft {
+            return;
+        }
+        self.validation_cache_draft = self.editor.draft.clone();
+        self.cached_validation = self.editor.validate_live();
+        self.cached_conflicts = self.editor.trigger_conflicts();
+        self.cached_duplicates = self.editor.duplicate_action_groups();
     }
 
     fn apply_status_result(&mut self, res: Result<IpcResponse, IpcClientError>) {
@@ -511,53 +676,13 @@ impl RustBindUiApp {
     /// alla chiusura del modale (uno stato `Paused` o `Error` preesistente non viene toccato).
     fn spawn_capture_suspend(&mut self, ctx: &egui::Context) {
         self.ipc_in_flight = true;
-        let tx = self.tx.clone();
-        let repaint_ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let mut paused_by_capture = false;
-            let mut error: Option<String> = None;
-            match send_command(IpcCommand::GetStatus) {
-                Ok(IpcResponse::Status {
-                    state: IPC_STATE_ACTIVE,
-                    ..
-                }) => match send_command(IpcCommand::Suspend) {
-                    Ok(IpcResponse::Suspend { outcome }) => {
-                        if outcome != IPC_SUSPEND_REJECTED_ERROR_STATE {
-                            paused_by_capture = true;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(err) => error = Some(err.to_string()),
-                },
-                Ok(_) => {}
-                Err(IpcClientError::DaemonNotRunning | IpcClientError::PipeBusyTimeout) => {}
-                Err(err) => error = Some(err.to_string()),
-            }
-            if paused_by_capture {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            let status = send_command(IpcCommand::GetStatus);
-            let _ = tx.send(IpcTaskMsg::CaptureSuspend {
-                paused_by_capture,
-                status,
-                error,
-            });
-            repaint_ctx.request_repaint();
-        });
+        let _ = self.ipc_job_tx.send((IpcJob::CaptureSuspend, ctx.clone()));
     }
 
     /// Riprende il daemon sospeso automaticamente per la registrazione.
     fn spawn_capture_resume(&mut self, ctx: &egui::Context) {
         self.ipc_in_flight = true;
-        let tx = self.tx.clone();
-        let repaint_ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = send_command(IpcCommand::Resume);
-            std::thread::sleep(Duration::from_millis(50));
-            let status = send_command(IpcCommand::GetStatus);
-            let _ = tx.send(IpcTaskMsg::CaptureResume { status });
-            repaint_ctx.request_repaint();
-        });
+        let _ = self.ipc_job_tx.send((IpcJob::CaptureResume, ctx.clone()));
     }
 
     /// Allinea la sospensione del daemon allo stato del modale di registrazione input.
@@ -1167,7 +1292,8 @@ impl RustBindUiApp {
             return;
         }
 
-        let duplicate_clusters = self.editor.duplicate_action_groups();
+        self.ensure_derived_caches();
+        let duplicate_clusters = self.cached_duplicates.clone();
         if duplicate_clusters.is_empty() && self.rules_subtab == RulesSubTab::Duplicates {
             self.rules_subtab = RulesSubTab::RuleList;
         }
@@ -1206,6 +1332,7 @@ impl RustBindUiApp {
     }
 
     fn render_rules_editor(&mut self, ui: &mut egui::Ui) {
+        self.ensure_derived_caches();
         let lang = self.lang();
         let s = lang.s();
         let ratio = self.rules_split_ratio;
@@ -1237,7 +1364,7 @@ impl RustBindUiApp {
             self.rule_filter_only_enabled,
             self.rule_filter_only_disabled,
         );
-        let live_conflicts = self.editor.trigger_conflicts();
+        let live_conflicts = self.cached_conflicts.clone();
         let daemon_skipped_by_id: HashMap<String, SkippedRuleReason> = self
             .daemon_diagnostics
             .as_ref()
@@ -1607,9 +1734,10 @@ impl RustBindUiApp {
 
                 if app.editor.draft.rules[rule_idx].window_filter.is_some()
                     && !app.installed_apps_loaded
+                    && !app.installed_apps_loading
                 {
-                    app.installed_apps_cache = list_installed_applications();
-                    app.installed_apps_loaded = true;
+                    let apps_ctx = ui.ctx().clone();
+                    app.begin_installed_apps_load(&apps_ctx);
                 }
 
                 let inherited_group_ctxs = app
@@ -1799,9 +1927,10 @@ impl RustBindUiApp {
                     ui.colored_label(color, msg);
                 }
 
-                if pending_refresh_apps {
-                    app.installed_apps_cache = list_installed_applications();
-                    app.installed_apps_loaded = true;
+                if pending_refresh_apps && !app.installed_apps_loading {
+                    app.installed_apps_loading = true;
+                    let apps_ctx = ui.ctx().clone();
+                    spawn_installed_apps_load(app.apps_tx.clone(), apps_ctx);
                 }
                 if let Some(err) = browse_exe_err {
                     app.toast = Some(ToastNotice {
@@ -4505,6 +4634,7 @@ impl RustBindUiApp {
     }
 
     fn render_footer_validation_and_save(&mut self, ui: &mut egui::Ui) {
+        self.ensure_derived_caches();
         let lang = self.lang();
         let s = lang.s();
         let (val_color, raw_val_text) = if self.editor.is_locked_invalid() {
@@ -4513,21 +4643,23 @@ impl RustBindUiApp {
                 s.footer_invalid_disk.to_string(),
             )
         } else {
-            match self.editor.validate_live() {
+            match &self.cached_validation {
                 Ok(()) => (
                     egui::Color32::from_rgb(46, 160, 67),
                     s.footer_valid.to_string(),
                 ),
                 Err(err) => (
                     egui::Color32::from_rgb(220, 48, 48),
-                    lang.tr_config_error(&err),
+                    lang.tr_config_error(err),
                 ),
             }
         };
         let val_text = raw_val_text.trim().trim_end_matches('.').to_string();
 
         let compact = ui.available_width() < 540.0;
-        let can_save = self.editor.can_save();
+        let can_save = self
+            .editor
+            .can_save_with_validation(self.cached_validation.is_ok());
         let is_dirty = self.editor.is_dirty();
 
         if compact {
@@ -4641,6 +4773,7 @@ impl RustBindUiApp {
         let Some(target) = self.pending_delete.take() else {
             return;
         };
+        self.ensure_derived_caches();
 
         let lang = self.lang();
         let s = lang.s();
@@ -4651,7 +4784,10 @@ impl RustBindUiApp {
         let is_exit_unsaved = matches!(target, PendingDeleteTarget::ExitUnsaved);
         let is_update_unsaved = matches!(target, PendingDeleteTarget::UpdateUnsaved(_));
         let has_save_action = is_exit_unsaved || is_update_unsaved;
-        let can_save_exit = has_save_action && self.editor.can_save();
+        let can_save_exit = has_save_action
+            && self
+                .editor
+                .can_save_with_validation(self.cached_validation.is_ok());
 
         let (title_text, message, confirm_label, is_destructive) = match &target {
             PendingDeleteTarget::Rule { name, .. } => (
@@ -6049,7 +6185,12 @@ impl RustBindUiApp {
             (save, new_rule, search, undo, redo, delete_rule)
         });
 
-        if save && self.editor.can_save() {
+        self.ensure_derived_caches();
+        if save
+            && self
+                .editor
+                .can_save_with_validation(self.cached_validation.is_ok())
+        {
             if self.editor.save().is_ok() {
                 self.request_reload(ctx);
             } else {
@@ -6475,6 +6616,7 @@ impl eframe::App for RustBindUiApp {
         self.was_focused = is_focused;
 
         self.poll_ipc_results();
+        self.poll_installed_apps();
         self.poll_update_results(&root_ctx);
         self.flush_editor_notice_to_toast();
 
