@@ -72,8 +72,8 @@ RustBind separates always-on background execution from configuration into two co
   - **Static safety gate**: `cargo xtask safety-check` runs in CI and verifies that no script-language files are tracked and that forbidden Win32 APIs (hooks, process injection, remote memory, process creation) are absent from Rust code; `ShellExecuteW` is allowed only for documented folder/URL opens.
   - **Schema migration & shared localization**: config loading migrates `schema_version = 1` to v2 automatically; the language registry in `rustbind::localization` is shared between UI and daemon tray, while UI modals live in a dedicated module.
   - **Privacy-first logs & errors**: `SendText` payloads and config values are never written to logs, panic messages, or `ConfigError` output.
-  - **Hardened local IPC**: Named Pipe (`\\.\pipe\RustBind-IPC-<UserSID>`) restricted via SDDL DACL to the current user (`TokenUser`) and `PIPE_REJECT_REMOTE_CLIENTS`, accepting only `GetStatus`, `Suspend`, `ReloadConfig`, and `Resume`.
-  - **Explicit v1 scope limits**: No `SetWindowsHookEx` (`WH_KEYBOARD_LL`), no single-key remapping without `RegisterHotKey`, no `LaunchProcess` rule action, no memory reading/writing, and no timing randomization/jitter.
+  - **Hardened local IPC**: Named Pipe (`\\.\pipe\RustBind-IPC-<UserSID>`) restricted via SDDL DACL to the current user (`TokenUser`) and `PIPE_REJECT_REMOTE_CLIENTS`, accepting only `GetStatus`, `Suspend`, `ReloadConfig`, `Resume`, and the read-only `Handshake`.
+  - **Explicit scope limits**: No `SetWindowsHookEx` (`WH_KEYBOARD_LL`), no single-key remapping without `RegisterHotKey`, no `LaunchProcess` rule action, no memory reading/writing, and no timing randomization/jitter.
 
 ---
 

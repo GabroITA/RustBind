@@ -100,7 +100,7 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
 ## 3. Technical Decisions & Design Rationale
 
 ### 3.1. UI Graphics Framework
-- **Decision**: `egui` + `eframe` (0.37, `glow` backend with `default_fonts` and `default-features = false`) in the separate ephemeral process.
+- **Decision**: `egui` + `eframe` (0.38.1, `glow` backend with `default_fonts` and `default-features = false`) in the separate ephemeral process.
 - **Measured Windows 11 Memory Benchmark**:
   - `egui` (`glow` backend): Private Working Set = **65.87 MB** while open; **0.00 MB** after close (process exited).
   - `slint` (software backend): Private Working Set = **3.25 MB** while open; **0.00 MB** after close.
@@ -114,14 +114,14 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
   - *Single process with hidden GUI*: Rejected because keeping a GUI toolkit resident in background wastes tens of megabytes of RAM for an app meant to idle quietly.
 
 ### 3.2. Windows API Bindings
-- **Decision**: Official Microsoft `windows` crate (`0.62.2`) on Rust Edition 2024, enabling strictly only required sub-modules in `Cargo.toml`.
+- **Decision**: Official Microsoft `windows` crate (`0.101.0`) on Rust Edition 2024, enabling strictly only required sub-modules in `Cargo.toml`.
 - **Enabled Feature Flags & Justification**:
   - `Win32_Foundation`: Base types, `HWND`, `HANDLE`, `BOOL`, `CloseHandle`, `DestroyWindow`, `WIN32_ERROR` handling, `LocalFree`.
   - `Win32_UI_WindowsAndMessaging`: `GetMessageW`, `TranslateMessage`, `DispatchMessageW`, `PostMessageW`, `DefWindowProcW`, `RegisterClassW`, `CreateWindowExW`, `EnumWindows`, `GetForegroundWindow`, `WM_HOTKEY`, and tray/dialog messages.
   - `Win32_UI_Input_KeyboardAndMouse`: `RegisterHotKey`, `UnregisterHotKey`, `SendInput`, `GetAsyncKeyState`, `MapVirtualKeyW`, `INPUT`, `KEYBDINPUT`, `MOUSEINPUT`, virtual key constants, and modifiers (`MOD_CONTROL`, `MOD_ALT`, `MOD_SHIFT`, `MOD_WIN`).
   - `Win32_UI_Accessibility`: `SetWinEventHook` / `UnhookWinEvent` (`EVENT_SYSTEM_FOREGROUND`, `WINEVENT_OUTOFCONTEXT`) strictly to observe foreground application switches when contextual `WindowFilter` rules are enabled.
   - `Win32_System_LibraryLoader`: `GetModuleHandleW` to obtain the current module handle (`HINSTANCE`) needed to register the listener window class.
-  - `Win32_Graphics_Gdi`: Required by `windows-rs` types for `WNDCLASSW` and `RegisterClassW`.
+  - `Win32_Graphics_Gdi`: Required by `windows-rs` types for `WNDCLASSW`, `RegisterClassW`, and monitor geometry (`MonitorFromWindow`, `GetMonitorInfoW`, `MONITORINFO`) for fullscreen `WindowFilter` checks.
   - `Win32_UI_Shell`: `Shell_NotifyIconW`, `NOTIFYICONDATAW`, `NIM_ADD`, `NIM_MODIFY`, `NIM_DELETE`, `NIM_SETVERSION` for the native GUI-free tray icon, plus `ShellExecuteW` for opening verified GitHub HTTPS links in the user's browser.
   - `Win32_UI_Controls_Dialogs`: Native Win32 file open/save dialogs (`GetOpenFileNameW` / `GetSaveFileNameW`) for `.toml` import/export (configs and custom themes) and `.exe` process selection in `file_dialog.rs`.
   - `Win32_System_Pipes`: `CreateNamedPipeW`, `ConnectNamedPipe`, `DisconnectNamedPipe`, `WaitNamedPipeW` for the IPC server and client.
@@ -131,6 +131,8 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
   - `Win32_System_IO`: `OVERLAPPED`, `CancelIoEx`, and `GetOverlappedResult` for cancellable asynchronous Named Pipe I/O.
   - `Win32_System_Memory`: `LocalFree` / memory helpers required by SDDL security descriptor cleanup.
   - `Win32_System_Registry`: `RegOpenKeyExW`, `RegQueryValueExW`, `RegSetValueExW`, `RegDeleteValueW`, `RegEnumKeyExW`, `RegCloseKey` on `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` for per-user autostart and read-only installed app enumeration.
+  - `Win32_System_SystemInformation`: `GetTickCount` for idle-time measurement used by auto-suspend.
+  - `Win32_System_RemoteDesktop`: `WTSRegisterSessionNotification` / `WTSUnRegisterSessionNotification` for automatic suspension when the Windows session locks.
   - `Win32_Networking_WinHttp`: `WinHttpOpen`, `WinHttpConnect`, `WinHttpOpenRequest`, `WinHttpSendRequest`, `WinHttpReceiveResponse`, `WinHttpQueryHeaders`, `WinHttpQueryDataAvailable`, `WinHttpReadData`, `WinHttpCloseHandle` for strict HTTPS-only GitHub Releases update checks and verified SHA-256 package downloads restricted to an explicit GitHub host allowlist.
 - **`unsafe` Isolation & RAII**:
   - Zero direct Win32 calls outside `src/platform/windows/`.
@@ -186,12 +188,12 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
       - **Exclusive Physical Modifier Query (`GetAsyncKeyState`)**: `GetAsyncKeyState` is strictly limited to querying physical modifier keys (`Ctrl`, `Alt`, `Shift`, `Win`, both generic and left/right variants) solely to synchronize trigger release. Querying any other key (alphanumeric, function, navigation) is categorically prohibited, guaranteeing zero keylogging capability.
 
 ### 3.5. Rules & Automation Model
-- **Decision**: Hybrid approach with **purely declarative TOML** (`CURRENT_SCHEMA_VERSION = 1`, supporting keyboard, Unicode text, delays, mouse actions, and per-group/per-rule context filters) and trait-abstracted action dispatcher prepared for future extensions.
+- **Decision**: Hybrid approach with **purely declarative TOML** (`CURRENT_SCHEMA_VERSION = 2`, automatic migration from schema v1, supporting keyboard and mouse actions including `KeyChord`, bounded `Repeat`, `ToggleKey`, and slow `SendText`, Unicode text, delays, per-group/per-rule context filters, safety budgets, process exclusions, and compatibility mode) and trait-abstracted action dispatcher prepared for future extensions.
 - **TOML Rule Structure**:
   - Strictly typed and validated TOML schema (`deny_unknown_fields` via Serde): unknown or malformed fields fail immediately and reject loading, preventing unpredictable behavior.
   - Example:
     ```toml
-    schema_version = 1
+    schema_version = 2
 
     [[rules]]
     id = "paste_email"
@@ -242,21 +244,23 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
 - **Threat Model**:
   - Strictly protects against remote clients and other local users (even unprivileged) on the same machine.
   - **Windows Threat Model Boundary**: a user-SID DACL **does NOT protect** against other processes running under the exact same user account (sharing the same security token).
-  - *Mitigation via Strict Whitelist*: because any same-user process can connect to the local pipe, RustBind minimizes attack surface by exposing strictly 4 non-arbitrary state/config commands:
+  - *Mitigation via Strict Whitelist*: because any same-user process can connect to the local pipe, RustBind minimizes attack surface by exposing strictly 5 non-arbitrary state/config/read-only commands:
     1. `GetStatus` (opcode `0x01`): read-only runtime status and active rule count (logged at `DEBUG` so polling never floods logs).
     2. `Suspend` (opcode `0x02`): immediate precautionary transition to `Paused` (equivalent to kill-switch; if daemon is in `Error`, no change and replies `0x02`).
     3. `ReloadConfig` (opcode `0x03`): reloads the currently active `.toml` profile under `%APPDATA%\RustBind\configs\` while strictly enforcing fail-closed validation.
     4. `Resume` (opcode `0x04`): controlled transition from `Paused` to `Active`; **fail-closed invariant**: if daemon is in `Error`, no change and replies `0x02`.
+    5. `Handshake` (opcode `0x05`): read-only protocol version check; replies with `IPC_PROTOCOL_VERSION` (`1`) without changing daemon state.
   - *Formally Excluded Commands*: zero keyboard/mouse injection and zero execution of sequences, macros, or external processes are allowed over IPC.
 - **Pure Byte Wire Protocol (No JSON / `serde_json`)**:
   - Pure byte-level binary protocol with zero complex parser dependencies.
-  - Request format: length-prefixed frame (4-byte little-endian) followed by 1-byte payload (`0x01` GetStatus, `0x02` Suspend, `0x03` ReloadConfig, `0x04` Resume).
+  - Request format: length-prefixed frame (4-byte little-endian) followed by 1-byte payload (`0x01` GetStatus, `0x02` Suspend, `0x03` ReloadConfig, `0x04` Resume, `0x05` Handshake).
   - Max payload size: 16 bytes (`MAX_IPC_FRAME_SIZE = 16`). Frames with length `0` (`Empty`), `>16` (`TooLarge`), or not equal to 1 byte (`BadLength`) are rejected right from the header, returning `0xFF`.
   - Response format: 4-byte little-endian length prefix + binary payload:
     - `GetStatus`: 6-byte payload (`0x00` ok, 1-byte state [`0` Active, `1` Paused, `2` Error], 4-byte `active_rules` as `u32` little-endian).
     - `Suspend`: 1-byte payload (`0x01` suspended or already paused, `0x02` in Error state without change).
     - `ReloadConfig`: 2-byte payload (`[0x03, outcome]` with `0x01` accepted/queued).
     - `Resume`: 2-byte payload (`[0x04, outcome]` with `0x01` resumed or already active, `0x02` in Error state without change).
+    - `Handshake`: 2-byte payload (`[0x05, protocol_version]` with `protocol_version = 1`).
     - Protocol error: 1-byte payload (`0xFF`).
   - Connection lifecycle: one request per connection; server reads frame, writes response, and immediately disconnects (`DisconnectNamedPipe`).
   - I/O timeout: 2 seconds for read and write operations (`DEFAULT_IPC_IO_TIMEOUT`) to prevent denial-of-service from slow/stalled clients.
@@ -273,11 +277,11 @@ To keep idle memory consumption minimal (spending 99% of its time minimized in t
 - **Shared Protocol Module, Named Pipe Client & `rustbindctl` CLI**:
   - `src/ipc_protocol.rs`: pure shared module (zero `unsafe`, zero Windows types, zero `unwrap`/`expect`) containing constants, `IpcCommand`, `IpcResponse`, `IpcProtocolError`, `get_pipe_name`, `encode_ipc_command`, header/payload/response validation, and `decode_ipc_response`.
   - `src/platform/windows/ipc_client.rs`: only `unsafe` client module (all blocks annotated with `// SAFETY:`, zero `unwrap`/`expect`). Implements `send_command` and `send_command_to_pipe`: opens the pipe with `CreateFileW(..., FILE_FLAG_OVERLAPPED, ...)`, retries `ERROR_PIPE_BUSY` via `WaitNamedPipeW`, sends/reads via `PendingIo` and `WaitForSingleObject` with `DEFAULT_IPC_IO_TIMEOUT`, distinguishing `DaemonNotRunning` (`ERROR_FILE_NOT_FOUND`), `PipeBusyTimeout`, `IoTimeout`, `Protocol(IpcProtocolError)`, and `OsError`.
-  - `src/bin/rustbindctl.rs`: console CLI binary (zero `unsafe`, zero `unwrap`/`expect`, no `#![windows_subsystem = "windows"]`). Supports `status`, `suspend`, `resume`, `reload`, and `-h`/`--help` with exit codes:
-    - `0`: success (`status=<active|paused|error> active_rules=<N>`, `suspended`, `resumed`, `reloaded`, or `-h`/`--help`).
+  - `src/bin/rustbindctl.rs`: console CLI binary (zero `unsafe`, zero `unwrap`/`expect`, no `#![windows_subsystem = "windows"]`). Supports `status`, `suspend`, `resume`, `reload`, `handshake`, offline `validate [file.toml]` and `doctor [file.toml]` (also with `--config <path>`), and `-h`/`--help` with exit codes:
+    - `0`: success (`status=<active|paused|error> active_rules=<N>`, `suspended`, `resumed`, `reloaded`, `protocol=<version>`, valid offline reports, or `-h`/`--help`).
     - `1`: invalid, missing, or extra arguments, or unrecognized command, printing usage to `stderr`.
     - `3`: daemon not running (`DaemonNotRunning`) or pipe busy timeout (`PipeBusyTimeout`).
-    - `4`: protocol error, `IoTimeout`, `OsError`, unexpected response/`IpcResponse::Error`, or daemon in `Error` state on `suspend` / `resume` (`0x02`, no changes applied).
+    - `4`: protocol error, `IoTimeout`, `OsError`, unexpected response/`IpcResponse::Error`, daemon in `Error` state on `suspend` / `resume` (`0x02`, no changes applied), or invalid/inaccessible configuration in `validate` / `doctor`.
 
 ### 3.7. Tray Icon Behavior & Transparency
 - **Constant Visibility**: The taskbar tray icon is **always visible**; the program offers no option to hide itself (transparency principle).
@@ -331,18 +335,19 @@ The repository follows a strict separation between pure domain abstractions, log
 
 ```
 src/
-├── lib.rs                      # Shared library crate (config, core, engine, ipc_protocol, logging, platform, updater)
+├── lib.rs                      # Shared library crate (config, core, engine, ipc_protocol, localization, logging, platform, updater)
 ├── main.rs                     # Windows daemon entry point (#![windows_subsystem = "windows"])
 ├── ipc_protocol.rs             # Pure shared binary IPC protocol (zero unsafe, zero Win32)
+├── localization.rs             # Shared 5-language registry for UI and daemon tray
 ├── updater.rs                  # Pure GitHub Release parser, HTTPS host allowlist, semver & update cache
 ├── bin/
-│   └── rustbindctl.rs          # Console CLI IPC control client (status, suspend, resume, reload)
+│   └── rustbindctl.rs          # Console CLI client (status, suspend, resume, reload, handshake, validate, doctor)
 ├── core/                       # Pure domain types (safe, zero Win32 dependencies)
 │   ├── mod.rs                  # Schema version and safety constants
 │   ├── key.rs                  # VirtualKey
 │   ├── modifiers.rs            # Modifiers
 │   ├── binding.rs              # KeyBinding
-│   ├── action.rs               # InputAction (Keyboard, Text, Delay, Mouse), MouseButton, MouseWheelDirection
+│   ├── action.rs               # InputAction (KeyClick, KeyChord, KeyDown/Up, slow SendText, Delay, Mouse, Repeat, ToggleKey), MouseButton, MouseWheelDirection
 │   ├── dispatcher.rs           # ActionDispatcher trait
 │   └── rule.rs                 # Rule, Trigger, WindowFilter, WindowFilterMode
 ├── config/                     # TOML persistence and validation
@@ -375,12 +380,14 @@ src/
         ├── worker_threads.rs   # WorkerThreads tracking & bounded join
         ├── ipc_server.rs       # DACL-restricted Named Pipe server, WorkerThread & PendingIo
         ├── ipc_client.rs       # Overlapped Named Pipe client with timeout & PendingIo
+        ├── session.rs          # Idle-time detection (GetLastInputInfo) for auto-suspend
         └── updater.rs          # WinHTTP HTTPS client, SHA-256 verification & staged binary update
 ui/                             # Separate workspace crate for rustbind-ui.exe (eframe/egui, zero unsafe)
 ├── Cargo.toml
 ├── build.rs                    # Windows icon/version resource embedding
 └── src/
     ├── main.rs                 # Ephemeral window, visual editor UI, Theme Editor, update notice, mpsc channels
+    ├── modals.rs               # Confirmation and modal dialogs
     ├── state.rs                # Pure DaemonStatusView & tab/subtab view-models (unit-tested)
     ├── i18n.rs                 # 5-language localization tables
     ├── theme.rs                # 10 preset themes, CustomTheme + radii, True Black & preferences.toml persistence/TOML I/O
@@ -389,7 +396,7 @@ ui/                             # Separate workspace crate for rustbind-ui.exe (
 xtask/                          # Workspace build/packaging/install CLI (`cargo xtask`)
 ├── Cargo.toml
 └── src/
-    ├── main.rs                 # `package` (portable .zip + SHA-256 + optional multilingual WiX MSI), `locales`, `install`, `uninstall`
+    ├── main.rs                 # `package` (portable .zip + SHA-256 + optional multilingual WiX MSI), `locales`, `safety-check`, `install`, `uninstall`
     ├── locales.rs              # Rust generator for multilingual WiX string tables (`cargo xtask locales`)
     ├── sha256.rs               # Pure Rust SHA-256 generator (FIPS 180-4 test-verified)
     └── win32.rs                # Native Shell/Process helpers for Start Menu shortcut & process checks
@@ -400,7 +407,7 @@ xtask/                          # Workspace build/packaging/install CLI (`cargo 
 ## 5. Testability and Testing Strategy
 
 1. **Pure Domain Unit Tests (`src/core/`, `src/config/`)**:
-   - Parsing valid rules (`schema_version = 1`) and strictly rejecting unknown or malformed fields.
+   - Parsing valid rules (`schema_version = 2`, including automatic migration from `schema_version = 1`) and strictly rejecting unknown or malformed fields.
    - Validating key combinations, mouse action limits, and parsing Unicode strings.
    - TOML serialization and deserialization round-trips plus atomic save safety checks.
 2. **Mock Platform Integration Tests (`src/platform/traits.rs`, `src/engine/`)**:
@@ -410,7 +417,7 @@ xtask/                          # Workspace build/packaging/install CLI (`cargo 
    - Verification of foreground `WindowFilter` swapping, pass-through modifier priority, single-rule partial degradation, busy kill-switch fail-closed behavior, and invalid config error state (zero rules executed).
    - Tests interacting with the real OS (`RegisterHotKey`, `SendInput`, live Named Pipes) are marked `#[ignore]` and never type into windows outside test-owned windows.
 3. **CI/CD Quality Gate**:
-   - Pre-commit checks: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace`, `cargo audit` (plus portable bundle verification via `cargo xtask package --run-tests`).
+   - Pre-commit checks: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace`, `cargo audit`, and `cargo xtask safety-check` (plus portable bundle verification via `cargo xtask package --run-tests`).
 
 ---
 
